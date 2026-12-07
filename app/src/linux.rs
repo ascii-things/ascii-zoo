@@ -704,7 +704,7 @@ impl App {
                 gw.hide();
                 gw.show();
                 // la superficie è nuova: di nuovo i clic come da "Clic sul desktop"
-                trasparente_ai_clic(gw, !self.core.cfg.clic_desktop);
+                trasparente_ai_clic(gw, !(self.core.cfg.clic_desktop || self.core.cfg.puntatore));
             }
         }
     }
@@ -750,17 +750,18 @@ impl App {
             zoo_log!("schermo {}: finestra ridisegnata {:.1} volte al secondo", s.id, disegni as f64 / secondi);
             let (id, prima) = (s.id.clone(), s.fotogrammi_pagina.clone());
             let _ = s.webview.evaluate_script_with_callback(
-                "window.asciiZoo ? window.asciiZoo.frameNo + ',' + (window.asciiZoo.clic || 0) : '-1,0'",
+                "window.asciiZoo ? [asciiZoo.frameNo, asciiZoo.clic || 0, asciiZoo.mosse || 0].join(',') : '-1,0,0'",
                 move |r| {
                     let r = r.trim().trim_matches('"');
-                    let (n, clic) = r.split_once(',').unwrap_or((r, "0"));
+                    let mut p = r.split(',');
+                    let (n, clic, mosse) = (p.next().unwrap_or("-1"), p.next().unwrap_or("0"), p.next().unwrap_or("0"));
                     let Ok(n) = n.parse::<i64>() else { return };
                     let ora = Instant::now();
                     let Ok(mut p) = prima.lock() else { return };
                     if let Some((n0, t0)) = p.replace((n, ora)) {
                         let dt = (ora - t0).as_secs_f64();
                         if n >= n0 && dt > 0.5 {
-                            zoo_log!("schermo {id}: la pagina ha fatto {:.1} fotogrammi al secondo (clic ricevuti: {clic})", (n - n0) as f64 / dt);
+                            zoo_log!("schermo {id}: la pagina ha fatto {:.1} fotogrammi al secondo (clic ricevuti: {clic}, mosse del puntatore: {mosse})", (n - n0) as f64 / dt);
                         }
                     }
                 },
@@ -941,10 +942,12 @@ impl App {
     /// prende o lascia il nome sul bus secondo l'impostazione "Clic sul desktop"
     fn sync_clic(&mut self) {
         let voglio = self.core.cfg.clic_desktop;
-        // modo strato: i clic arrivano alla finestra stessa, se li prende
+        // modo strato: i clic e le mosse arrivano alla finestra stessa, se li prende (i clic,
+        // se spenti, li ignora la pagina: zooSetting('clic'))
         if self.strato {
+            let mouse = voglio || self.core.cfg.puntatore;
             for s in &self.screens {
-                trasparente_ai_clic(s.window.gtk_window(), !voglio);
+                trasparente_ai_clic(s.window.gtk_window(), !mouse);
             }
         }
         match (voglio, self.nome_clic.is_some(), self.bus.as_ref()) {
@@ -1061,7 +1064,10 @@ impl App {
                 .into_iter()
                 .filter_map(|(pos, size, scala, sc)| {
                     let iniziale = self.core.script_iniziale(&sc.id);
-                    make_screen(target, proxy, pos, size, scala, sc.id, self.modo(), self.core.cfg.clic_desktop, &iniziale)
+                    // modo strato: la finestra prende il mouse per i clic o per il puntatore (i
+                    // clic, se spenti, li ignora la pagina)
+                    let mouse = self.core.cfg.clic_desktop || self.core.cfg.puntatore;
+                    make_screen(target, proxy, pos, size, scala, sc.id, self.modo(), mouse, &iniziale)
                 })
                 .collect();
             for s in &self.screens {

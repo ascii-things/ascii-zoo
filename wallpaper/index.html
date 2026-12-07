@@ -5069,6 +5069,38 @@ h1 {
     if (this.scn) delete this.scn.foto;
   };
 
+  // Il puntatore sopra il desktop (pixel CSS dello schermo; null = non c'è, è su una finestra):
+  // gli animali se ne accorgono (vedi attenzione). Spento con setPuntatoreOn(false)
+  Zoo.prototype.setPuntatore = function (x, y) {
+    if (x === null || x === undefined || !isFinite(x) || !isFinite(y) || this.puntOn === false) { this.punt = null; return; }
+    var nx = x / this.cell, ny = y / this.cell, p = this.punt;
+    // fermo non conta: interessa il puntatore che si muove (vedi attenzione)
+    if (p && Math.abs(p.x - nx) < 0.3 && Math.abs(p.y - ny) < 0.3) return;
+    this.punt = { x: nx, y: ny, t: this.t };
+    this.mosse = (this.mosse || 0) + 1; // per il log del programma
+  };
+  Zoo.prototype.setPuntatoreOn = function (on) {
+    this.puntOn = !!on;
+    if (!on) this.punt = null;
+  };
+
+  // Come reagisce ogni animale al puntatore che si muove lì vicino: chi lo segue senza finirci
+  // sopra (i gatti come il puntino di un laser), chi scappa. Chi è posato, scappa già o sta
+  // sparendo lo lascia stare; un puntatore fermo da 4 secondi non interessa più.
+  var PUNTATORE = {
+    farfalle: 'segue', libellule: 'segue', api: 'segue', meduse: 'segue', koi: 'segue', anatre: 'segue', cani: 'segue',
+    gatti: 'segue', uccellini: 'scappa', rane: 'scappa', granchi: 'scappa', aironi: 'scappa', topi: 'scappa', cavalli: 'scappa'
+  };
+  Zoo.prototype.attenzione = function (c, dt) {
+    var p = this.punt, modo = PUNTATORE[c.kind.base];
+    if (!modo || c.perched || c.dying || c.flee > 0.3 || this.t - p.t > 4) return;
+    var dx = p.x - c.x, dy = p.y - c.y, d = Math.sqrt(dx * dx + dy * dy), R = Math.max(14, c.S * 6);
+    var verso = Math.atan2(dy, dx);
+    if (modo === 'scappa') {
+      if (d < R * 0.6) { c.flee = Math.max(c.flee, 0.5); c.fleeTh = verso + Math.PI; }
+    } else if (d < R && d > c.S * 1.5) steer(c, verso, 2.5, dt);
+  };
+
   // L'ora per i paesaggi che la seguono (Giorno e notte): quella vera, oppure per le prove
   // un'ora fissa di oggi ("06:30") o un giorno intero ogni due minuti ("veloce")
   Zoo.prototype.oraCielo = function () {
@@ -5244,6 +5276,7 @@ h1 {
       if (c.flee > 0) c.flee -= dt;
       if (this.clock) this.perch(c, dt);
       sp.update(c, dt, t, this);
+      if (this.punt) this.attenzione(c, dt);
       if (this.clock) this.avoid(c, dt);
       m = (sp.rad + Math.abs(sp.off)) * c.S + 1;
       if (c.x < -m) c.x = this.cols + m; else if (c.x > this.cols + m) c.x = -m;
@@ -6010,8 +6043,9 @@ h1 {
     if (known(h) && h !== state.mode) setMode(h, true);
   });
 
+  var clicPagina = true;
   canvas.addEventListener('pointerdown', function (e) {
-    if (e.button) return;
+    if (e.button || !clicPagina) return;
     var r = canvas.getBoundingClientRect();
     zoo.poke(e.clientX - r.left, e.clientY - r.top);
     closePanel();
@@ -6097,11 +6131,23 @@ h1 {
   };
   /* Clic sul desktop, passato dal programma (pixel CSS dello schermo). */
   window.zooPoke = function (x, y) { if (isFinite(x) && isFinite(y)) zoo.poke(+x, +y); };
+  /* Il puntatore sopra il desktop, dal programma (pixel CSS dello schermo; null = altrove);
+     nel browser e su Hyprland o sway (modo strato) arriva direttamente alla pagina. */
+  window.zooPuntatore = function (x, y) { zoo.setPuntatore(x === null ? null : +x, y === null ? null : +y); };
+  canvas.addEventListener('pointermove', function (e) {
+    var r = canvas.getBoundingClientRect();
+    zoo.setPuntatore(e.clientX - r.left, e.clientY - r.top);
+  });
+  canvas.addEventListener('pointerleave', function () { zoo.setPuntatore(null); });
 
   window.zooSetting = function (name, val) {
     if (name === 'widget') { impostaWidget(val); return; }
     if (name === 'foto') { impostaFoto(val); return; }
     if (name === 'oraFinta') { zoo.oraFinta = typeof val === 'string' ? val : ''; return; }
+    if (name === 'puntatore') { zoo.setPuntatoreOn(val === true || val === 'true'); return; }
+    // i clic arrivano alla pagina solo nel modo strato di Linux: lì la finestra li riceve anche
+    // con "Clic sul desktop" spento, se servono i movimenti del puntatore
+    if (name === 'clic') { clicPagina = val === true || val === 'true'; return; }
     if (name === 'margini') {
       // pixel CSS coperti da barre di sistema ai quattro lati: i widget restano fuori
       var mg = asObject(val);

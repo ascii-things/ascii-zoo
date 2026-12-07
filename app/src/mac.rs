@@ -71,6 +71,8 @@ enum Evento {
     /// clic sinistro in un'altra app, nel punto (x, y) in coordinate di Cocoa (punti, origine
     /// in basso a sinistra dello schermo principale), con il numero della finestra che lo riceve
     Clic(f64, f64, isize),
+    /// il puntatore si è mosso (al massimo ogni 50 ms), come Clic
+    Puntatore(f64, f64, isize),
 }
 
 /// lo sfondo di uno schermo (prima la WebView, poi la sua finestra: i campi si
@@ -170,6 +172,10 @@ struct App {
     proxy: EventLoopProxy<Evento>,
     /// il monitor globale dei clic, acceso con "Clic sul desktop"
     monitor_clic: Option<Retained<AnyObject>>,
+    /// il monitor globale delle mosse del mouse, acceso con "Gli animali notano il puntatore"
+    monitor_mosse: Option<Retained<AnyObject>>,
+    /// lo schermo (indice in `screens`) su cui è il puntatore, se è sul desktop
+    puntatore_su: Option<usize>,
 }
 
 /// Una finestra (di qualsiasi app) dal suo numero: livello, app, nome.
@@ -193,17 +199,24 @@ fn finestra(numero: isize) -> Option<(f64, String, String)> {
 /// Non basta guardare la lista delle finestre sotto il punto: il Dock ha una finestra
 /// grande quanto tutto lo schermo, trasparente ai clic fuori dalla sua striscia.
 fn sul_desktop(x: f64, y: f64, numero_evento: isize) -> bool {
+    sul_desktop_log(x, y, numero_evento, true)
+}
+
+/// come sul_desktop; `log` false per le mosse del puntatore (tante al secondo)
+fn sul_desktop_log(x: f64, y: f64, numero_evento: isize, log: bool) -> bool {
     let livello_icone = unsafe { CGWindowLevelForKey(K_CG_DESKTOP_ICON_WINDOW_LEVEL_KEY) } as f64;
     let numero_punto = MainThreadMarker::new()
         .map(|mtm| NSWindow::windowNumberAtPoint_belowWindowWithWindowNumber(NSPoint::new(x, y), 0, mtm))
         .unwrap_or(0);
     let numero = if numero_evento > 0 { numero_evento } else { numero_punto };
     let info = finestra(numero);
-    zoo_log!(
-        "clic: finestra dell'evento {numero_evento} {:?}, nel punto {numero_punto} {:?} (livello delle icone {livello_icone})",
-        finestra(numero_evento),
-        finestra(numero_punto)
-    );
+    if log {
+        zoo_log!(
+            "clic: finestra dell'evento {numero_evento} {:?}, nel punto {numero_punto} {:?} (livello delle icone {livello_icone})",
+            finestra(numero_evento),
+            finestra(numero_punto)
+        );
+    }
     // nessuna finestra: solo l'immagine di sfondo
     info.is_none_or(|(livello, _, _)| livello <= livello_icone)
 }
@@ -328,6 +341,65 @@ impl App {
                 }
             }
             _ => {}
+        }
+    }
+
+    /// Le mosse del mouse (come i clic: un monitor globale, che vede solo quelle destinate
+    /// alle altre app e non le può cambiare; nessun permesso), al massimo ogni 50 ms
+    fn sync_mosse(&mut self) {
+        match (self.core.cfg.puntatore, self.monitor_mosse.is_some()) {
+            (true, false) => {
+                let proxy = self.proxy.clone();
+                let ultima = std::cell::Cell::new(0.0f64);
+                let blocco = RcBlock::new(move |e: NonNull<NSEvent>| {
+                    let e = unsafe { e.as_ref() };
+                    let t = e.timestamp();
+                    if t - ultima.get() < 0.05 {
+                        return;
+                    }
+                    ultima.set(t);
+                    let p = NSEvent::mouseLocation();
+                    let _ = proxy.send_event(Evento::Puntatore(p.x, p.y, e.windowNumber()));
+                });
+                self.monitor_mosse = NSEvent::addGlobalMonitorForEventsMatchingMask_handler(NSEventMask::MouseMoved, &blocco);
+                zoo_log!("puntatore: monitor {}", if self.monitor_mosse.is_some() { "acceso" } else { "non disponibile" });
+            }
+            (false, true) => {
+                if let Some(m) = self.monitor_mosse.take() {
+                    unsafe { NSEvent::removeMonitor(&m) };
+                }
+                self.puntatore_via();
+            }
+            _ => {}
+        }
+    }
+
+    /// il puntatore nel punto (x, y) in coordinate di Cocoa: se lì c'è il desktop lo riceve lo
+    /// sfondo di quello schermo, come i clic; altrimenti chi lo aveva sa che non c'è più
+    fn puntatore(&mut self, x: f64, y: f64, numero: isize) {
+        let su = self.screens.iter().position(|s| {
+            s.frame().is_some_and(|f| {
+                x >= f.origin.x && y >= f.origin.y && x < f.origin.x + f.size.width && y < f.origin.y + f.size.height
+            })
+        });
+        let su = su.filter(|_| sul_desktop_log(x, y, numero, false));
+        if su != self.puntatore_su {
+            self.puntatore_via();
+        }
+        let Some(i) = su else { return };
+        let s = &self.screens[i];
+        let Some(f) = s.frame() else { return };
+        if s.paused {
+            return;
+        }
+        let (cx, cy) = (x - f.origin.x, f.origin.y + f.size.height - y);
+        let _ = s.webview.evaluate_script(&format!("window.zooPuntatore && zooPuntatore({cx:.1}, {cy:.1})"));
+        self.puntatore_su = Some(i);
+    }
+
+    fn puntatore_via(&mut self) {
+        if let Some(s) = self.puntatore_su.take().and_then(|i| self.screens.get(i)) {
+            let _ = s.webview.evaluate_script("window.zooPuntatore && zooPuntatore(null, null)");
         }
     }
 
@@ -534,6 +606,8 @@ pub fn run() {
         stats: Stats::default(),
         proxy: proxy.clone(),
         monitor_clic: None,
+        monitor_mosse: None,
+        puntatore_su: None,
     };
     let mut giro: u32 = 0;
 
@@ -541,6 +615,7 @@ pub fn run() {
         Event::NewEvents(StartCause::Init) => {
             app.check_screens(target, &proxy);
             app.sync_clic();
+            app.sync_mosse();
             // su macOS l'icona si crea quando il ciclo degli eventi è già partito
             if let Some(menu) = menu.take() {
                 app.tray = TrayIconBuilder::new()
@@ -573,6 +648,7 @@ pub fn run() {
         }
         Event::UserEvent(Evento::PaginaPronta) => app.push_settings(),
         Event::UserEvent(Evento::Clic(x, y, numero)) => app.clic(x, y, numero),
+        Event::UserEvent(Evento::Puntatore(x, y, numero)) => app.puntatore(x, y, numero),
         Event::UserEvent(Evento::Menu(id)) => match app.core.on_menu(&id) {
             Esito::Cambiato(js) => {
                 if let Some(code) = js {
@@ -580,6 +656,7 @@ pub fn run() {
                 }
                 app.check_power();
                 app.sync_clic();
+                app.sync_mosse();
             }
             Esito::Schermi => app.push_schermi(),
             Esito::Foto => foto::scatta(app.screens.iter().map(|s| &s.webview)),

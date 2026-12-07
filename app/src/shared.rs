@@ -439,6 +439,8 @@ pub struct Menus {
     pub widget_schermi: Vec<(String, CheckMenuItem)>,
     widget_schermi_fissi: Vec<(String, CheckMenuItem)>,
     pub clic: CheckMenuItem,
+    /// "Gli animali notano il puntatore"
+    pub puntatore: CheckMenuItem,
     /// "Orologio > Mostra l'orologio"
     pub orologio: CheckMenuItem,
     /// "Orologio": le scelte dei sottomenu di OROLOGIO, (gruppo, posizione nel gruppo, voce)
@@ -625,6 +627,14 @@ impl Core {
 
     pub fn js_tema(&self) -> String {
         format!("window.zooSetting && zooSetting('tema', '{}')", self.tema_pagina)
+    }
+
+    /// puntatore e clic per la pagina (i clic contano solo dove la pagina li riceve: Linux, modo strato)
+    pub fn js_puntatore(&self) -> String {
+        format!(
+            "if (window.zooSetting) {{ zooSetting('puntatore', {}); zooSetting('clic', {}); }}",
+            self.cfg.puntatore, self.cfg.clic_desktop
+        )
     }
 
     /// La tua foto per la pagina ('' = nessuna)
@@ -1196,6 +1206,7 @@ impl Core {
             ),
         ];
         v.push(self.js_foto());
+        v.push(self.js_puntatore());
         // per le prove: Giorno e notte a un'altra ora (ASCII_ZOO_ORA=06:30 o "veloce")
         if let Ok(ora) = std::env::var("ASCII_ZOO_ORA") {
             v.push(format!("window.zooSetting && zooSetting('oraFinta', {})", serde_json::to_string(&ora).unwrap_or_default()));
@@ -1517,7 +1528,10 @@ impl Core {
             Some(self.js_fotogrammi())
         } else if id == m.clic.id().0 {
             self.cfg.clic_desktop = m.clic.is_checked();
-            None
+            Some(self.js_puntatore())
+        } else if id == m.puntatore.id().0 {
+            self.cfg.puntatore = m.puntatore.is_checked();
+            Some(self.js_puntatore())
         } else if id == m.orologio.id().0 {
             self.cfg.orologio = m.orologio.is_checked();
             Some(self.js_orologio())
@@ -1906,6 +1920,7 @@ fn build_menu(cfg: &Config, solo_windows: bool) -> (Menu, Menus) {
         widget_schermi,
         widget_schermi_fissi: Vec::new(),
         clic: CheckMenuItem::new("Clic sul desktop agli animali", true, cfg.clic_desktop, None),
+        puntatore: CheckMenuItem::new("Gli animali notano il puntatore", true, cfg.puntatore, None),
         orologio: CheckMenuItem::new("Mostra l'orologio", true, cfg.orologio, None),
         orologio_scelte: Vec::new(),
         orologio_data: CheckMenuItem::new("Data sotto l'ora", true, cfg.orologio_data, None),
@@ -1964,6 +1979,7 @@ fn build_menu(cfg: &Config, solo_windows: bool) -> (Menu, Menus) {
     let _ = menu.append(&m.neve);
     let _ = menu.append(&m.koi);
     let _ = menu.append(&m.clic);
+    let _ = menu.append(&m.puntatore);
     let _ = menu.append(&PredefinedMenuItem::separator());
     let _ = menu.append(&m.batteria);
     let _ = menu.append(&m.schermo);

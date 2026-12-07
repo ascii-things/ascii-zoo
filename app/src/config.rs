@@ -72,6 +72,9 @@ pub struct Config {
     /// un clic su una zona vuota del desktop arriva agli animali (su Linux serve l'estensione
     /// di GNOME Shell in linux/gnome)
     pub clic_desktop: bool,
+    /// gli animali si accorgono del puntatore quando si muove sul desktop (dove arriva: Windows,
+    /// macOS, Linux nel modo strato)
+    pub puntatore: bool,
     /// l'orologio con la data al centro dello schermo (spento: gli animali e la scenografia
     /// usano anche il centro)
     pub orologio: bool,
@@ -140,6 +143,7 @@ impl Default for Config {
             widget_schermo: String::new(),
             animale_schermi: BTreeMap::new(),
             clic_desktop: true,
+            puntatore: true,
             orologio: true,
             orologio_stile: "segmenti".into(),
             orologio_dimensione: "medio".into(),

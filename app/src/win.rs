@@ -59,6 +59,14 @@ static TASKBAR_CREATED: AtomicU32 = AtomicU32::new(0);
 static CTL: AtomicIsize = AtomicIsize::new(0);
 /// clic sul desktop: x e y (pixel fisici dello schermo) in wParam e lParam
 const WM_CLIC: u32 = WM_APP + 1;
+/// il puntatore si è mosso (x, y in pixel dello schermo), al massimo ogni MOSSE_MS
+const WM_PUNTATORE: u32 = WM_APP + 3;
+/// cosa guarda l'hook del mouse (lo decidono le impostazioni, vedi sync_hook)
+static HOOK_CLIC: AtomicBool = AtomicBool::new(false);
+static HOOK_MOSSE: AtomicBool = AtomicBool::new(false);
+/// l'ora (di Windows, in ms) dell'ultima mossa passata alla finestra di controllo
+static ULTIMA_MOSSA: AtomicU32 = AtomicU32::new(0);
+const MOSSE_MS: u32 = 50;
 
 /// HWND che wry può usare come finestra ospite
 struct Host(HWND);
@@ -99,6 +107,8 @@ struct App {
     rebuild_at: Option<u32>,
     stats: Stats,
     hook: Option<HHOOK>,
+    /// lo schermo (indice in `screens`) su cui è il puntatore, se è sul desktop
+    puntatore_su: Option<usize>,
 }
 
 thread_local! {
@@ -200,9 +210,16 @@ impl App {
         }
     }
 
-    /// accende o spegne l'hook del mouse secondo l'impostazione "Clic sul desktop"
+    /// accende o spegne l'hook del mouse secondo le impostazioni "Clic sul desktop" e "Gli
+    /// animali notano il puntatore"
     fn sync_hook(&mut self) {
-        let voglio = self.core.cfg.clic_desktop;
+        let (clic, mosse) = (self.core.cfg.clic_desktop, self.core.cfg.puntatore);
+        HOOK_CLIC.store(clic, Ordering::SeqCst);
+        HOOK_MOSSE.store(mosse, Ordering::SeqCst);
+        if !mosse {
+            self.puntatore_via();
+        }
+        let voglio = clic || mosse;
         unsafe {
             match (voglio, self.hook) {
                 (true, None) => {
@@ -214,6 +231,44 @@ impl App {
                 }
                 _ => {}
             }
+        }
+    }
+
+    /// Il puntatore nel punto (x, y) dello schermo: se lì c'è il desktop lo riceve lo sfondo di
+    /// quel monitor (in pixel CSS, come i clic); su una finestra, o su un altro monitor, gli
+    /// sfondi che lo avevano sanno che non c'è più
+    fn puntatore(&mut self, x: i32, y: i32) {
+        let su = if unsafe { sul_desktop(POINT { x, y }) } {
+            self.screens.iter().position(|s| {
+                let r = s.rect;
+                x >= r.left && x < r.right && y >= r.top && y < r.bottom
+            })
+        } else {
+            None
+        };
+        if su != self.puntatore_su {
+            self.puntatore_via();
+        }
+        let Some(i) = su else { return };
+        let s = &self.screens[i];
+        if s.paused {
+            return;
+        }
+        let (mut dx, mut dy) = (96u32, 96u32);
+        unsafe {
+            let mon = MonitorFromPoint(POINT { x, y }, MONITOR_DEFAULTTONEAREST);
+            let _ = GetDpiForMonitor(mon, MDT_EFFECTIVE_DPI, &mut dx, &mut dy);
+        }
+        let scala = dx.max(48) as f64 / 96.0;
+        let (px, py) = ((x - s.rect.left) as f64 / scala, (y - s.rect.top) as f64 / scala);
+        s.js(&format!("window.zooPuntatore && zooPuntatore({px:.1}, {py:.1})"));
+        self.puntatore_su = Some(i);
+    }
+
+    /// il puntatore non è più sullo sfondo che lo aveva
+    fn puntatore_via(&mut self) {
+        if let Some(s) = self.puntatore_su.take().and_then(|i| self.screens.get(i)) {
+            s.js("window.zooPuntatore && zooPuntatore(null, null)");
         }
     }
 
@@ -506,12 +561,23 @@ unsafe fn desktop_coperto(r: RECT) -> bool {
 /// Hook del mouse: legge solo dove si preme il tasto sinistro e lascia passare
 /// sempre il clic (CallNextHookEx), così le icone funzionano come prima.
 /// Il lavoro vero si fa dopo, nella finestra di controllo.
+/// Le mosse: il hook gira dentro ogni movimento del mouse di tutto il sistema, quindi qui
+/// solo l'ora e un messaggio, al massimo ogni MOSSE_MS; dove sta il puntatore lo guarda la
+/// finestra di controllo.
 unsafe extern "system" fn mouse_hook(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {
-    if code == HC_ACTION as i32 && wp.0 as u32 == WM_LBUTTONDOWN {
+    if code == HC_ACTION as i32 {
         let info = &*(lp.0 as *const MSLLHOOKSTRUCT);
-        if sul_desktop(info.pt) {
+        let msg = wp.0 as u32;
+        if msg == WM_LBUTTONDOWN && HOOK_CLIC.load(Ordering::Relaxed) && sul_desktop(info.pt) {
             let ctl = HWND(CTL.load(Ordering::SeqCst) as *mut _);
             let _ = PostMessageW(Some(ctl), WM_CLIC, WPARAM(info.pt.x as isize as usize), LPARAM(info.pt.y as isize));
+        } else if msg == WM_MOUSEMOVE
+            && HOOK_MOSSE.load(Ordering::Relaxed)
+            && info.time.wrapping_sub(ULTIMA_MOSSA.load(Ordering::Relaxed)) >= MOSSE_MS
+        {
+            ULTIMA_MOSSA.store(info.time, Ordering::Relaxed);
+            let ctl = HWND(CTL.load(Ordering::SeqCst) as *mut _);
+            let _ = PostMessageW(Some(ctl), WM_PUNTATORE, WPARAM(info.pt.x as isize as usize), LPARAM(info.pt.y as isize));
         }
     }
     CallNextHookEx(None, code, wp, lp)
@@ -525,6 +591,17 @@ unsafe extern "system" fn control_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPA
                 if let Ok(mut a) = a.try_borrow_mut() {
                     if let Some(app) = a.as_mut() {
                         app.tick();
+                    }
+                }
+            });
+            LRESULT(0)
+        }
+        WM_PUNTATORE => {
+            let (x, y) = (wp.0 as isize as i32, lp.0 as i32);
+            APP.with(|a| {
+                if let Ok(mut a) = a.try_borrow_mut() {
+                    if let Some(app) = a.as_mut() {
+                        app.puntatore(x, y);
                     }
                 }
             });
@@ -710,6 +787,7 @@ pub fn run() {
                 rebuild_at: None,
                 stats: Stats::default(),
                 hook: None,
+                puntatore_su: None,
             })
         });
         APP.with(|a| {
