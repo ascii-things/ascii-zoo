@@ -36,7 +36,7 @@ impl Regia {
             durata: cfg.minuti.max(1) as f32 * 60.0,
             rotazione,
             uscita: 0.0,
-            orologio: cfg.orologio.then(|| Orologio::new(seme)),
+            orologio: cfg.orologio.then(|| Orologio::new(seme, cfg)),
             seme,
         }
     }
@@ -60,7 +60,7 @@ impl Regia {
         self.griglia.pulisci();
         self.scena.passo(&mut self.griglia, dt, self.t_scena);
         if let Some(o) = &mut self.orologio {
-            o.disegna(&mut self.griglia, ora, dt);
+            o.disegna(&mut self.griglia, ora, dt, scenes::SCENE[self.indice].0);
         }
         if self.uscita > 0.0 {
             self.uscita / DISSOLVENZA

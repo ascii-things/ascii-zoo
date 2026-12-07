@@ -350,7 +350,7 @@ impl Salvaschermo {
         }
         if id == self.prova.id().0 {
             self.ferma(bus, "prova");
-            self.avvia(&cfg.salvaschermo_scena);
+            self.avvia(cfg);
             return true;
         }
         false
@@ -532,15 +532,21 @@ impl Salvaschermo {
             return;
         }
         self.fermo_per = "";
-        self.avvia(&cfg.salvaschermo_scena);
+        self.avvia(cfg);
     }
 
-    /// lancia `ascii-zoo --salvaschermo --scena …`
-    fn avvia(&mut self, scena: &str) {
+    /// lancia `ascii-zoo --salvaschermo --scena … --orologio stile,dimensione,colore,data`: la
+    /// scena e l'aspetto dell'orologio (lo stesso dello sfondo) come argomenti, nessun file in più
+    fn avvia(&mut self, cfg: &Config) {
+        let scena = cfg.salvaschermo_scena.as_str();
         // se l'eseguibile è stato sostituito mentre girava, /proc/self/exe è ancora lui
         let exe = std::env::current_exe().ok().filter(|p| p.exists()).unwrap_or_else(|| "/proc/self/exe".into());
         let mut cmd = Command::new(exe);
-        cmd.args(["--salvaschermo", "--scena", scena]);
+        let orologio = format!(
+            "{},{},{},{}",
+            cfg.orologio_stile, cfg.orologio_dimensione, cfg.orologio_colore, if cfg.orologio_data { 1 } else { 0 }
+        );
+        cmd.args(["--salvaschermo", "--scena", scena, "--orologio", &orologio]);
         // lo screensaver resta su XWayland anche quando lo sfondo è nel modo Wayland
         // (GDK_BACKEND=wayland nell'ambiente dell'app): sopra tutto e a schermo intero
         if std::env::var_os("WAYLAND_DISPLAY").is_some() {

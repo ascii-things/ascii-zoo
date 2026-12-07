@@ -111,6 +111,16 @@ pub fn avvia(args: &[String]) {
     if let Some(s) = valore(args, "--scena") {
         cfg.scena = s;
     }
+    // l'aspetto dell'orologio dello sfondo: "stile,dimensione,colore,data"
+    if let Some(o) = valore(args, "--orologio") {
+        let p: Vec<&str> = o.split(',').collect();
+        if let [stile, dimensione, colore, data] = p[..] {
+            cfg.orologio_stile = stile.into();
+            cfg.orologio_dimensione = dimensione.into();
+            cfg.orologio_colore = colore.into();
+            cfg.orologio_data = data != "0";
+        }
+    }
     let st = Rc::new(Stato {
         schermi: RefCell::new(Vec::new()),
         cfg,

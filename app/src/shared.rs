@@ -602,6 +602,7 @@ impl Core {
             core.foto_cambio = std::time::Instant::now() + core.ogni_foto();
         }
         core.segna_foto();
+        core.orologio_al_salvaschermo();
         core.mostra_aggiornamento();
         core.tema_pagina = core.tema_ora();
         zoo_log!("tema: {} (alla pagina: {})", core.cfg.tema, core.tema_pagina);
@@ -837,6 +838,29 @@ impl Core {
     pub fn js_orologio(&self) -> String {
         format!("window.zooSetting && zooSetting('orologio', {})", self.cfg.orologio)
     }
+
+    /// Windows e macOS: lo screensaver (il .scr, o il modulo di macOS) legge le sue impostazioni
+    /// da screensaver.json; il suo orologio prende lo stesso aspetto di quello dello sfondo. Si
+    /// scrive solo se cambia qualcosa (con l'orologio di serie il file non serve). Su Linux
+    /// l'aspetto arriva allo screensaver come argomento (salvaschermo_linux.rs)
+    #[cfg(any(windows, target_os = "macos"))]
+    fn orologio_al_salvaschermo(&self) {
+        let (mut c, k) = (ascii_dreams::Config::carica(), &self.cfg);
+        if (&c.orologio_stile, &c.orologio_dimensione, &c.orologio_colore, c.orologio_data)
+            == (&k.orologio_stile, &k.orologio_dimensione, &k.orologio_colore, k.orologio_data)
+        {
+            return;
+        }
+        c.orologio_stile = k.orologio_stile.clone();
+        c.orologio_dimensione = k.orologio_dimensione.clone();
+        c.orologio_colore = k.orologio_colore.clone();
+        c.orologio_data = k.orologio_data;
+        if let Err(e) = c.salva() {
+            zoo_log!("screensaver: l'orologio non è salvato: {e}");
+        }
+    }
+    #[cfg(target_os = "linux")]
+    fn orologio_al_salvaschermo(&self) {}
 
     /// l'aspetto dell'orologio (stile, dimensione, posizione, colore, data)
     pub fn js_orologio_aspetto(&self) -> String {
@@ -1504,9 +1528,11 @@ impl Core {
                     item.set_checked(*k2 == k);
                 }
             }
+            self.orologio_al_salvaschermo();
             Some(self.js_orologio_aspetto())
         } else if id == m.orologio_data.id().0 {
             self.cfg.orologio_data = m.orologio_data.is_checked();
+            self.orologio_al_salvaschermo();
             Some(self.js_orologio_aspetto())
         } else if id == m.neve.id().0 {
             self.cfg.neve_feste = m.neve.is_checked();

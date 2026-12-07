@@ -14,11 +14,29 @@ pub struct Config {
     pub orologio: bool,
     /// grandezza dei caratteri: righe di testo per altezza dello schermo
     pub righe: u32,
+    /// l'aspetto dell'orologio, lo stesso dello sfondo (lo scrive l'app, menu "Orologio"):
+    /// "segmenti", "sottile", "grassetto" o "pixel"
+    pub orologio_stile: String,
+    /// "piccolo", "medio" o "grande"
+    pub orologio_dimensione: String,
+    /// "bianco", "animale" (il colore della scena), "ambra", "verde" o "azzurro"
+    pub orologio_colore: String,
+    /// la data sotto l'ora
+    pub orologio_data: bool,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Config { scena: "rotazione".into(), minuti: 3, orologio: true, righe: 48 }
+        Config {
+            scena: "rotazione".into(),
+            minuti: 3,
+            orologio: true,
+            righe: 48,
+            orologio_stile: "segmenti".into(),
+            orologio_dimensione: "medio".into(),
+            orologio_colore: "bianco".into(),
+            orologio_data: true,
+        }
     }
 }
 
