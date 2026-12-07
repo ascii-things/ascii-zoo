@@ -879,7 +879,9 @@ jobs:
       - name: Prova - sfondo sotto le finestre, clic sul desktop
         run: |
           tar -C dist -xzf dist/ascii-zoo-linux-x86_64.tar.gz
-          ASCII_ZOO_FOTO_PROVA=$PWD/wallpaper/thumbnail.jpg dbus-run-session -- bash .github/sway-test/run.sh dist/ascii-zoo-linux-x86_64/ascii-zoo prova-sway
+          # La tua foto da una cartella (due immagini e un file che non è un'immagine), una ogni 6 secondi
+          mkdir -p foto-prova && cp wallpaper/thumbnail.jpg docs/animals.png foto-prova/ && echo no > foto-prova/finta.jpg
+          ASCII_ZOO_FOTO_PROVA=$PWD/foto-prova ASCII_ZOO_FOTO_OGNI_SECONDI=6 dbus-run-session -- bash .github/sway-test/run.sh dist/ascii-zoo-linux-x86_64/ascii-zoo prova-sway
       - name: Prova - senza gtk-layer-shell nessuna finestra, solo l'icona
         if: ${{ !cancelled() }}
         run: |

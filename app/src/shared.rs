@@ -205,7 +205,7 @@ fn riempi_sfondo(m: &mut Menus, cfg: &Config, schermi: &[Schermo]) {
         }
     }
     let _ = m.sfondo_sub.append(&PredefinedMenuItem::separator());
-    let _ = m.sfondo_sub.append(&m.foto_scegli);
+    let _ = m.sfondo_sub.append(&m.foto_sub);
     let _ = m.sfondo_sub.append(&m.scene_cartella);
 }
 
@@ -399,8 +399,18 @@ pub struct Menus {
     sfondo_schermi: Vec<SfondoSchermo>,
     /// "Apri la cartella delle scene…" in fondo al menu "Sfondo"
     pub scene_cartella: MenuItem,
-    /// "Scegli la foto…" (La tua foto), sopra "Apri la cartella delle scene…"
+    /// il sottomenu "La tua foto", sopra "Apri la cartella delle scene…"
+    foto_sub: Submenu,
+    /// "La tua foto > Scegli la foto…"
     pub foto_scegli: MenuItem,
+    /// "La tua foto > Scegli una cartella di foto…"
+    pub foto_scegli_cartella: MenuItem,
+    /// "Una foto sola" o "Dalla cartella …" (grigia, dice com'è adesso)
+    pub foto_dove: MenuItem,
+    /// "La tua foto > Foto successiva" (con una cartella)
+    pub foto_successiva: MenuItem,
+    /// "La tua foto > Cambia foto": un intervallo per voce di FOTO_MINUTI
+    pub foto_ogni: Vec<CheckMenuItem>,
     pub nota: MenuItem,
     pub conto: MenuItem,
     pub statistiche: CheckMenuItem,
@@ -462,6 +472,21 @@ pub struct Menus {
 }
 
 /// cosa deve fare il programma dopo una voce del menu
+/// Da dove viene la foto che la pagina sta preparando
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Arrivo {
+    /// scelta dal menu ("Scegli la foto…"): diventa lo sfondo, e un errore si dice
+    Scelta,
+    /// dalla cartella appena scelta, o "Foto successiva": diventa lo sfondo; un file che non va si salta
+    DallaCartella,
+    /// la cartella che cambia da sola: prende solo il posto della foto di prima
+    Automatica,
+}
+
+/// "La tua foto > Cambia foto": (minuti, nome nel menu)
+pub const FOTO_MINUTI: [(u32, &str); 5] =
+    [(5, "Ogni 5 minuti"), (15, "Ogni 15 minuti"), (30, "Ogni 30 minuti"), (60, "Ogni ora"), (1440, "Ogni giorno")];
+
 pub enum Esito {
     /// impostazione cambiata (e salvata): manda lo script alle pagine, se c'è, e ricontrolla le pause
     Cambiato(Option<String>),
@@ -513,8 +538,15 @@ pub struct Core {
     foto_da_ridurre: Option<String>,
     /// La tua foto: la pagina la sta riducendo
     foto_in_arrivo: Option<crate::foto_sfondo::InArrivo>,
-    /// ASCII_ZOO_FOTO_PROVA (prove automatiche): la foto da prendere all'avvio, come scelta dal menu
+    /// ASCII_ZOO_FOTO_PROVA (prove automatiche): la foto (o la cartella) da prendere all'avvio,
+    /// come scelta dal menu
     foto_prova: Option<std::path::PathBuf>,
+    /// da dove viene la foto che la pagina sta preparando
+    foto_arrivo: Arrivo,
+    /// La tua foto da una cartella: le immagini a turno
+    foto_cartella: Option<crate::foto_sfondo::Cartella>,
+    /// quando cambiare la foto della cartella
+    foto_cambio: std::time::Instant,
 }
 
 /// "Rotazione > Spenta": le risposte delle pagine (id dello schermo → sfondo mostrato, 1.. come
@@ -559,7 +591,17 @@ impl Core {
             foto_da_ridurre: None,
             foto_in_arrivo: None,
             foto_prova: std::env::var_os("ASCII_ZOO_FOTO_PROVA").map(Into::into),
+            foto_arrivo: Arrivo::Scelta,
+            foto_cartella: None,
+            foto_cambio: std::time::Instant::now(),
         };
+        // la cartella delle foto: se c'è ancora, si riparte da lì (la foto di adesso resta finché
+        // non è ora di cambiarla); se è sparita resta l'ultima foto
+        if !core.cfg.foto_cartella.is_empty() {
+            core.foto_cartella = crate::foto_sfondo::Cartella::apri(std::path::Path::new(&core.cfg.foto_cartella));
+            core.foto_cambio = std::time::Instant::now() + core.ogni_foto();
+        }
+        core.segna_foto();
         core.mostra_aggiornamento();
         core.tema_pagina = core.tema_ora();
         zoo_log!("tema: {} (alla pagina: {})", core.cfg.tema, core.tema_pagina);
@@ -595,22 +637,88 @@ impl Core {
         specie().iter().position(|s| s.id == crate::foto_sfondo::ID).map_or(0, |i| i as u32 + 1)
     }
 
-    /// "Scegli la foto…": la finestra per scegliere il file, poi la pagina la riduce
+    /// "Scegli la foto…": la finestra per scegliere il file, poi la pagina la riduce. Una foto
+    /// sola: la cartella, se c'era, non si usa più
     fn scegli_foto(&mut self) -> Esito {
         let Some(p) = dialog::scegli_foto() else { return Esito::Niente };
-        self.prendi_foto(&p)
+        self.usa_cartella(None);
+        self.prendi_foto(&p, Arrivo::Scelta)
     }
 
-    fn prendi_foto(&mut self, p: &std::path::Path) -> Esito {
+    /// "Scegli una cartella di foto…": le sue immagini a turno, a partire da subito
+    fn scegli_cartella(&mut self, dir: Option<std::path::PathBuf>) -> Esito {
+        let Some(dir) = dir.or_else(dialog::scegli_cartella) else { return Esito::Niente };
+        match crate::foto_sfondo::Cartella::apri(&dir) {
+            Some(c) => {
+                zoo_log!("la tua foto: cartella {} ({} immagini)", dir.display(), c.quante());
+                self.usa_cartella(Some(c));
+                self.foto_successiva(Arrivo::DallaCartella)
+            }
+            None => {
+                dialog::avviso("ASCII Zoo", &format!("La tua foto: nella cartella {} non trovo immagini (JPEG, PNG, WebP, GIF, BMP).", dir.display()));
+                Esito::Niente
+            }
+        }
+    }
+
+    /// la cartella delle foto (None = una foto sola), nelle impostazioni e nel menu
+    fn usa_cartella(&mut self, c: Option<crate::foto_sfondo::Cartella>) {
+        self.cfg.foto_cartella = c.as_ref().map(|c| c.dir.to_string_lossy().into_owned()).unwrap_or_default();
+        self.foto_cartella = c;
+        self.foto_cambio = std::time::Instant::now() + self.ogni_foto();
+        self.cfg.save();
+        self.segna_foto();
+    }
+
+    /// le voci di "La tua foto" che servono solo con una cartella
+    fn segna_foto(&self) {
+        let m = &self.menus;
+        let c = self.foto_cartella.as_ref();
+        m.foto_dove.set_text(match c {
+            Some(c) => format!("Dalla cartella {}", c.dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()),
+            None => "Una foto sola".to_string(),
+        });
+        m.foto_successiva.set_enabled(c.is_some());
+        for (item, (minuti, _)) in m.foto_ogni.iter().zip(FOTO_MINUTI.iter()) {
+            item.set_enabled(c.is_some());
+            item.set_checked(*minuti == self.cfg.foto_minuti);
+        }
+    }
+
+    /// ogni quanto cambia la foto della cartella (ASCII_ZOO_FOTO_OGNI_SECONDI per le prove)
+    fn ogni_foto(&self) -> std::time::Duration {
+        let prova = std::env::var("ASCII_ZOO_FOTO_OGNI_SECONDI").ok().and_then(|s| s.parse::<u64>().ok());
+        std::time::Duration::from_secs(prova.unwrap_or(self.cfg.foto_minuti.max(1) as u64 * 60))
+    }
+
+    /// la prossima foto della cartella (una che non si legge si salta)
+    fn foto_successiva(&mut self, arrivo: Arrivo) -> Esito {
+        self.foto_cambio = std::time::Instant::now() + self.ogni_foto();
+        let quante = self.foto_cartella.as_ref().map_or(0, |c| c.quante()).max(1);
+        for _ in 0..quante {
+            let Some(p) = self.foto_cartella.as_mut().and_then(|c| c.prossima()) else { break };
+            if let Esito::RiduciFoto = self.prendi_foto(&p, arrivo) {
+                return Esito::RiduciFoto;
+            }
+        }
+        zoo_log!("la tua foto: nella cartella non c'è nessuna immagine che si possa leggere");
+        Esito::Niente
+    }
+
+    fn prendi_foto(&mut self, p: &std::path::Path, arrivo: Arrivo) -> Esito {
         match crate::foto_sfondo::leggi(p) {
             Ok(url) => {
                 zoo_log!("la tua foto: {} ({} caratteri da ridurre)", p.display(), url.len());
                 self.foto_da_ridurre = Some(url);
+                self.foto_arrivo = arrivo;
                 Esito::RiduciFoto
             }
             Err(e) => {
                 zoo_log!("la tua foto: {}: {e}", p.display());
-                dialog::avviso("ASCII Zoo", &format!("La tua foto: {e}."));
+                // solo per una foto scelta: dalla cartella si passa alla prossima senza disturbare
+                if arrivo == Arrivo::Scelta {
+                    dialog::avviso("ASCII Zoo", &format!("La tua foto: {e}."));
+                }
                 Esito::Niente
             }
         }
@@ -620,7 +728,9 @@ impl Core {
     pub fn riduci_foto(&mut self, webview: Option<&wry::WebView>) {
         let Some(url) = self.foto_da_ridurre.take() else { return };
         let Some(wv) = webview else {
-            dialog::avviso("ASCII Zoo", "La tua foto: non c'è nessuno sfondo aperto che possa prepararla.");
+            if self.foto_arrivo == Arrivo::Scelta {
+                dialog::avviso("ASCII Zoo", "La tua foto: non c'è nessuno sfondo aperto che possa prepararla.");
+            }
             return;
         };
         match crate::foto_sfondo::riduci(wv, &url) {
@@ -629,13 +739,36 @@ impl Core {
         }
     }
 
-    /// A ogni giro: se la pagina ha finito di ridurre la foto la si salva e la si mette come
-    /// sfondo; restituisce lo script per tutte le pagine (poi va mandato anche js_schermo)
+    /// "La tua foto" si può vedere adesso: è lo sfondo (di tutti o di uno schermo) oppure è
+    /// in rotazione
+    fn foto_visibile(&self) -> bool {
+        let p = Self::posizione_foto();
+        self.cfg.animale == p
+            || self.cfg.animale_schermi.values().any(|a| *a == p)
+            || (self.gira_qualcosa() && !self.cfg.rotazione_escluse.iter().any(|e| e == crate::foto_sfondo::ID))
+    }
+
+    /// A ogni giro: se la pagina ha finito di ridurre la foto la si salva e la si mostra (se
+    /// scelta dal menu diventa anche lo sfondo); con una cartella, quando è ora, la prossima.
+    /// Restituisce lo script per tutte le pagine (poi va mandato anche js_schermo)
     pub fn foto_pronta(&mut self, webview: Option<&wry::WebView>) -> Option<String> {
         if let Some(p) = self.foto_prova.as_ref().filter(|_| webview.is_some() && ms_dall_avvio() > 5000).cloned() {
             self.foto_prova = None;
-            if let Esito::RiduciFoto = self.prendi_foto(&p) {
+            let esito = if p.is_dir() { self.scegli_cartella(Some(p)) } else { self.prendi_foto(&p, Arrivo::Scelta) };
+            if let Esito::RiduciFoto = esito {
                 self.riduci_foto(webview);
+            }
+            return None;
+        }
+        if self.foto_in_arrivo.is_none() {
+            // la cartella: la prossima foto, solo se La tua foto si può vedere
+            let ora = self.foto_cartella.is_some() && std::time::Instant::now() >= self.foto_cambio;
+            if ora && self.foto_visibile() && webview.is_some() {
+                if let Esito::RiduciFoto = self.foto_successiva(Arrivo::Automatica) {
+                    self.riduci_foto(webview);
+                }
+            } else if ora {
+                self.foto_cambio = std::time::Instant::now() + self.ogni_foto();
             }
             return None;
         }
@@ -645,16 +778,24 @@ impl Core {
         match salvata {
             Ok(url) => {
                 self.foto = Some(url);
-                // si vede subito: "La tua foto" diventa lo sfondo (di tutti gli schermi che non
-                // ne hanno uno loro)
-                self.cfg.animale = Self::posizione_foto();
-                self.segna_animale();
-                self.cfg.save();
+                // scelta dal menu (una foto o una cartella): si vede subito, "La tua foto"
+                // diventa lo sfondo (di tutti gli schermi che non ne hanno uno loro); quella
+                // che cambia da sola prende solo il posto di quella di prima
+                if self.foto_arrivo != Arrivo::Automatica {
+                    self.cfg.animale = Self::posizione_foto();
+                    self.segna_animale();
+                    self.cfg.save();
+                }
                 Some(self.js_foto())
             }
             Err(e) => {
                 zoo_log!("la tua foto: {e}");
-                dialog::avviso("ASCII Zoo", &format!("La tua foto: {e}."));
+                if self.foto_arrivo == Arrivo::Scelta {
+                    dialog::avviso("ASCII Zoo", &format!("La tua foto: {e}."));
+                } else {
+                    // dalla cartella: al prossimo giro la prossima
+                    self.foto_cambio = std::time::Instant::now();
+                }
                 None
             }
         }
@@ -1084,6 +1225,19 @@ impl Core {
         }
         if id == m.foto_scegli.id().0 {
             return self.scegli_foto();
+        }
+        if id == m.foto_scegli_cartella.id().0 {
+            return self.scegli_cartella(None);
+        }
+        if id == m.foto_successiva.id().0 {
+            return self.foto_successiva(Arrivo::DallaCartella);
+        }
+        if let Some(i) = m.foto_ogni.iter().position(|x| x.id().0 == id) {
+            self.cfg.foto_minuti = FOTO_MINUTI[i].0;
+            self.foto_cambio = std::time::Instant::now() + self.ogni_foto();
+            self.cfg.save();
+            self.segna_foto();
+            return Esito::Niente;
         }
         if id == m.aggiornamento.id().0 {
             crate::aggiornamenti::apri_pagina();
@@ -1698,7 +1852,12 @@ fn build_menu(cfg: &Config, solo_windows: bool) -> (Menu, Menus) {
         sfondo_sub: sub,
         sfondo_schermi: Vec::new(),
         scene_cartella,
+        foto_sub: Submenu::new("La tua foto", true),
         foto_scegli: MenuItem::new("Scegli la foto…", true, None),
+        foto_scegli_cartella: MenuItem::new("Scegli una cartella di foto…", true, None),
+        foto_dove: MenuItem::new("Una foto sola", false, None),
+        foto_successiva: MenuItem::new("Foto successiva", false, None),
+        foto_ogni: FOTO_MINUTI.iter().map(|(m, n)| CheckMenuItem::new(*n, false, *m == cfg.foto_minuti, None)).collect(),
         nota,
         conto,
         statistiche,
@@ -1756,6 +1915,17 @@ fn build_menu(cfg: &Config, solo_windows: bool) -> (Menu, Menus) {
         aggiornamenti: CheckMenuItem::new("Avvisa quando esce una versione nuova", true, cfg.controlla_aggiornamenti, None),
     };
     // gli schermi veri arrivano con set_schermi: per ora come con uno solo
+    // "La tua foto": una foto, o una cartella con le foto a turno
+    let _ = m.foto_sub.append(&m.foto_scegli);
+    let _ = m.foto_sub.append(&m.foto_scegli_cartella);
+    let _ = m.foto_sub.append(&PredefinedMenuItem::separator());
+    let _ = m.foto_sub.append(&m.foto_dove);
+    let _ = m.foto_sub.append(&m.foto_successiva);
+    let cambia = Submenu::new("Cambia foto", true);
+    for item in &m.foto_ogni {
+        let _ = cambia.append(item);
+    }
+    let _ = m.foto_sub.append(&cambia);
     riempi_sfondo(&mut m, cfg, &[]);
     let _ = menu.append(&m.sfondo_sub);
     let _ = menu.append(&rot);

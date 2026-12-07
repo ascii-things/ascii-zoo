@@ -175,3 +175,59 @@ mod prove {
         assert_eq!(tipo(b"<html>"), None);
     }
 }
+
+/// le immagini che si possono provare a mostrare (le altre la pagina non le legge)
+fn immagine(p: &Path) -> bool {
+    let est = p.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).unwrap_or_default();
+    matches!(est.as_str(), "jpg" | "jpeg" | "png" | "webp" | "gif" | "bmp" | "avif")
+        || (cfg!(target_os = "macos") && matches!(est.as_str(), "heic" | "heif"))
+}
+
+/// Una cartella di foto che cambiano da sole: le immagini in ordine sparso, e quando sono
+/// finite la cartella si rilegge (così si vedono anche quelle aggiunte nel frattempo)
+pub struct Cartella {
+    pub dir: PathBuf,
+    file: Vec<PathBuf>,
+    prossima: usize,
+}
+
+impl Cartella {
+    /// None se la cartella non c'è o non ha immagini
+    pub fn apri(dir: &Path) -> Option<Cartella> {
+        let mut c = Cartella { dir: dir.to_path_buf(), file: Vec::new(), prossima: 0 };
+        c.rileggi();
+        (!c.file.is_empty()).then_some(c)
+    }
+
+    fn rileggi(&mut self) {
+        let mut file: Vec<PathBuf> = std::fs::read_dir(&self.dir)
+            .map(|d| d.flatten().map(|e| e.path()).filter(|p| p.is_file() && immagine(p)).collect())
+            .unwrap_or_default();
+        file.sort();
+        // in ordine sparso (un mescolamento qualsiasi, non serve un generatore vero)
+        let mut seme = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(7, |d| d.as_nanos() as u64) | 1;
+        for i in (1..file.len()).rev() {
+            seme ^= seme << 13;
+            seme ^= seme >> 7;
+            seme ^= seme << 17;
+            file.swap(i, (seme % (i as u64 + 1)) as usize);
+        }
+        self.file = file;
+        self.prossima = 0;
+    }
+
+    /// quante immagini ci sono adesso
+    pub fn quante(&self) -> usize {
+        self.file.len()
+    }
+
+    /// la prossima immagine (None se la cartella è sparita o è vuota)
+    pub fn prossima(&mut self) -> Option<PathBuf> {
+        if self.prossima >= self.file.len() {
+            self.rileggi();
+        }
+        let p = self.file.get(self.prossima).cloned();
+        self.prossima += 1;
+        p
+    }
+}

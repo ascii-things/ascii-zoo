@@ -202,3 +202,32 @@ pub fn avviso(titolo: &str, testo: &str) {
         let _ = MessageBoxW(None, &HSTRING::from(testo), &HSTRING::from(titolo), MB_OK | MB_ICONWARNING | MB_SETFOREGROUND | MB_TOPMOST);
     }
 }
+
+/// "Scegli una cartella di foto…": la finestra di Windows per scegliere una cartella
+/// (IFileOpenDialog con FOS_PICKFOLDERS), davanti alle altre come `scegli_foto`
+pub fn scegli_cartella() -> Option<std::path::PathBuf> {
+    use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoTaskMemFree, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED};
+    use windows::Win32::UI::Shell::{FileOpenDialog, IFileOpenDialog, FOS_FORCEFILESYSTEM, FOS_PICKFOLDERS, SIGDN_FILESYSPATH};
+    unsafe {
+        // COM c'è già (WebView2): se no lo si accende qui; "già acceso" va bene uguale
+        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        let dlg: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
+        let opz = dlg.GetOptions().ok()?;
+        dlg.SetOptions(opz | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM).ok()?;
+        let _ = dlg.SetTitle(&HSTRING::from("Scegli la cartella delle foto per lo sfondo"));
+        let hinst = GetModuleHandleW(None).ok()?;
+        let padrona = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, w!("STATIC"), w!(""), WS_POPUP, 0, 0, 0, 0, None, None, Some(hinst.into()), None).ok();
+        if let Some(p) = padrona {
+            let _ = SetForegroundWindow(p);
+        }
+        let scelta = dlg.Show(padrona);
+        if let Some(p) = padrona {
+            let _ = DestroyWindow(p);
+        }
+        scelta.ok()?;
+        let nome = dlg.GetResult().ok()?.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
+        let p = nome.to_string().ok();
+        CoTaskMemFree(Some(nome.0 as *const _));
+        p.map(std::path::PathBuf::from)
+    }
+}

@@ -4,7 +4,8 @@
 # 1. con gtk-layer-shell: lo sfondo è sotto una finestra (foto), un clic sul desktop arriva alla
 #    pagina (il log conta i clic), e sway non lo vede come finestra;
 # 2. con SENZA_LIB=1, senza gtk-layer-shell (va tolta prima): nessuna finestra, solo l'icona.
-# Con ASCII_ZOO_FOTO_PROVA=immagine nel modo strato si prova anche "La tua foto".
+# Con ASCII_ZOO_FOTO_PROVA=immagine (o cartella, con ASCII_ZOO_FOTO_OGNI_SECONDI) nel modo strato
+# si prova anche "La tua foto".
 set -u
 BIN=$(realpath "$1"); OUT=$(realpath -m "${2:-.}"); QUI=$(dirname "$(realpath "$0")")
 mkdir -p "$OUT"
@@ -67,6 +68,12 @@ grep -q '"ASCII Zoo"' "$OUT/sway-strato-albero.json" && male "sway vede lo sfond
 # ASCII_ZOO_FOTO_PROVA: la foto presa all'avvio come da "Scegli la foto…", ridotta dalla pagina e salvata
 if [ -n "${ASCII_ZOO_FOTO_PROVA:-}" ]; then
   grep -q "la tua foto: salvata" "$log" || male "la foto non è stata preparata e salvata: $(grep 'tua foto' "$log" | tail -2)"
+  # una cartella (con ASCII_ZOO_FOTO_OGNI_SECONDI): le foto cambiano da sole, e lo sfondo resta quello
+  if [ -d "$ASCII_ZOO_FOTO_PROVA" ]; then
+    nf=$(grep -c "la tua foto: salvata" "$log")
+    [ "$nf" -ge 2 ] || male "dalla cartella è arrivata solo $nf foto"
+    echo "dalla cartella: $nf foto"
+  fi
   grep -q '"animale": 22' "$HOME/.config/AsciiZoo/config.json" || male "La tua foto non è lo sfondo: $(grep animale "$HOME/.config/AsciiZoo/config.json")"
   cp "$HOME/.config/AsciiZoo/foto.jpg" "$OUT/sway-foto.jpg" 2>/dev/null
 fi

@@ -56,3 +56,23 @@ end run"#;
 pub fn avviso(titolo: &str, testo: &str) {
     let _ = Command::new("/usr/bin/osascript").arg("-e").arg(AVVISO).arg(titolo).arg(testo).status();
 }
+
+const SCEGLI_CARTELLA: &str = r#"on run argv
+  set f to choose folder with prompt (item 1 of argv)
+  return POSIX path of f
+end run"#;
+
+/// "Scegli una cartella di foto…": la finestra di sistema per scegliere una cartella
+pub fn scegli_cartella() -> Option<std::path::PathBuf> {
+    let out = Command::new("/usr/bin/osascript")
+        .arg("-e")
+        .arg(SCEGLI_CARTELLA)
+        .arg("Scegli la cartella delle foto per lo sfondo di ASCII Zoo")
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let p = String::from_utf8_lossy(&out.stdout).trim_end_matches(['\n', '\r']).to_string();
+    (!p.is_empty()).then(|| p.into())
+}

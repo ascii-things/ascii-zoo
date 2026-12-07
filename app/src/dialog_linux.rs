@@ -62,3 +62,22 @@ pub fn avviso(titolo: &str, testo: &str) {
         let _ = Command::new("kdialog").args(["--title", titolo, "--sorry", testo]).status();
     }
 }
+
+/// "Scegli una cartella di foto…": la finestra per scegliere una cartella (zenity o kdialog)
+pub fn scegli_cartella() -> Option<std::path::PathBuf> {
+    let zenity = Command::new("zenity")
+        .args(["--file-selection", "--directory", "--title", "Scegli la cartella delle foto per lo sfondo"])
+        .output();
+    let out = match zenity {
+        Ok(o) => o,
+        Err(_) => Command::new("kdialog")
+            .args(["--title", "Scegli la cartella delle foto per lo sfondo", "--getexistingdirectory", "~"])
+            .output()
+            .ok()?,
+    };
+    if !out.status.success() {
+        return None;
+    }
+    let p = String::from_utf8_lossy(&out.stdout).trim_end_matches(['\n', '\r']).to_string();
+    (!p.is_empty()).then(|| p.into())
+}

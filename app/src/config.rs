@@ -84,6 +84,10 @@ pub struct Config {
     pub orologio_colore: String,
     /// la data sotto l'ora
     pub orologio_data: bool,
+    /// La tua foto da una cartella: le sue immagini a turno ("" = una foto sola)
+    pub foto_cartella: String,
+    /// ogni quanti minuti cambia la foto della cartella
+    pub foto_minuti: u32,
     /// dal 1° dicembre al 6 gennaio un po' di neve cade su tutti gli sfondi (la pagina guarda la data)
     pub neve_feste: bool,
     /// tema dello sfondo: "scuro", "chiaro" o "sistema" (segue il tema chiaro o scuro del sistema)
@@ -142,6 +146,8 @@ impl Default for Config {
             orologio_posizione: "centro".into(),
             orologio_colore: "bianco".into(),
             orologio_data: true,
+            foto_cartella: String::new(),
+            foto_minuti: 15,
             neve_feste: true,
             tema: "scuro".into(),
             fotogrammi: 30,
