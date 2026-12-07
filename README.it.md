@@ -128,7 +128,14 @@ Nel browser si vedono con dati di prova aprendo `wallpaper/index.html?widget=dem
 - **La data** sta sotto, una lettera per casella.
 - **Allo scatto del minuto** le cifre cambiate si ricompongono con un bordo che scintilla, parte un'onda dall'orologio, chi era posato sulle cifre vola via e chi è vicino si spaventa.
 - **Chi si posa:** farfalle, libellule e rane, solo le più piccole e al massimo due alla volta, per 4–13 secondi. Gli altri animali girano intorno all'orologio, così l'ora resta sempre leggibile; anche fiori, canne, sassi e nidi stanno lontani dalle cifre.
-- **Si può togliere:** voce **Orologio al centro** nel menu del programma (Windows, macOS e Linux). Senza orologio non ci sono né l'ora né la data, gli animali passano anche dal centro e fiori, canne, sassi e nidi possono stare dappertutto. Nel browser si toglie con `index.html?orologio=0`, in Lively con la casella **Orologio al centro** tra le impostazioni dello sfondo.
+- **Si può cambiare**, dal sottomenu **Orologio** del programma (Windows, macOS e Linux):
+  - **Stile delle cifre**: **Sette segmenti** (quello di sempre), **Sottile**, **Grassetto** oppure **Pixel**, cifre a puntini su una griglia 5×7 come un display a matrice (i puntini spenti restano appena visibili; le farfalle si posano sui puntini accesi);
+  - **Dimensione**: **Piccolo**, **Medio** o **Grande**;
+  - **Posizione**: **Al centro**, **In alto** o **In basso** (gli animali e la scenografia gli girano intorno dovunque sia);
+  - **Colore** delle cifre: **Bianco**, **Come l'animale** (il colore dei due punti, che cambia con lo sfondo), **Ambra**, **Verde** o **Azzurro**;
+  - **Data sotto l'ora**: togliendo la spunta resta solo l'ora.
+- **Si può togliere:** **Orologio > Mostra l'orologio**. Senza orologio non ci sono né l'ora né la data, gli animali passano anche dal centro e fiori, canne, sassi e nidi possono stare dappertutto.
+- **Nel browser e in Lively:** in Lively le stesse scelte stanno tra le impostazioni dello sfondo; nel browser con `index.html?orologio=0` (senza orologio) e `?orologio-stile=pixel&orologio-dimensione=grande&orologio-posizione=alto&orologio-colore=ambra&orologio-data=0`. Lo screensaver ha il suo orologio, che non cambia.
 
 Le dimensioni si adattano allo schermo: funziona anche in verticale e su schermi piccoli.
 
@@ -205,7 +212,7 @@ La cartella `app/` contiene un programma che mette lo sfondo dietro le icone su 
 - **Pomodoro**: lavoro e pause a tempo, con il conto alla rovescia in un riquadro (vedi [I widget](#i-widget));
 - **Tema**: scuro, chiaro oppure come il sistema (vedi [Tema chiaro e scuro](#tema-chiaro-e-scuro));
 - **Salva una foto dello sfondo**: un PNG per schermo nella cartella Immagini (vedi [Foto dello sfondo](#foto-dello-sfondo));
-- **Orologio al centro**: togliendo la spunta l'orologio sparisce e lo schermo è tutto per gli animali;
+- **Orologio**: mostrarlo o no, e come: stile delle cifre, dimensione, posizione, colore e data (vedi [L'orologio](#lorologio));
 - **Clic sul desktop agli animali**: un clic in una zona vuota del desktop dà da mangiare alle koi e alle anatre, fa uscire un topo per i gatti, dà il formaggio ai topi o fa scappare gli altri animali, come nel browser;
 - le pause (a batteria, con app a schermo intero, quando le finestre coprono il desktop; le stesse voci anche su macOS e Linux), l'avvio con Windows;
 - **Screensaver**: la scena (stelle, pioggia e lampi, falò, aurora, gioco della vita, mare di notte, oppure tutte una dopo l'altra), **Prova adesso** e **Attiva come screensaver di Windows…**, che apre le impostazioni dello screensaver di Windows con ASCII Zoo già scelto (lì decidi dopo quanto parte). Lo screensaver è lo stesso exe, copiato come `%LOCALAPPDATA%\AsciiZoo\ascii-zoo.scr`, con un motore nativo senza WebView (cartella [`dreams/`](dreams/)).

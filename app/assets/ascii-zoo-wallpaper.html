@@ -317,6 +317,27 @@ h1 {
   // 2 = cifre dell'orologio, 3 = segmenti spenti
   // comuni a tutti: 0 onda, 1 cibo, 2 cifre, 3 segmenti spenti, 4 neve delle feste (vedi neveFeste)
   var PALETTE = ['#aab3c5', '#f0d9a0', '#e6e9f2', '#4a5064', '#eef3ff'];
+  // i colori dell'orologio che si possono scegliere (2 = bianco, quello di sempre; "animale" =
+  // il colore del pallino della specie): vanno nella tavolozza dopo quelli comuni
+  var CIFRE = { bianco: 2, ambra: PALETTE.push('#ffc66e') - 1, verde: PALETTE.push('#86f2a6') - 1, azzurro: PALETTE.push('#8fd3ff') - 1 };
+  // Orologio a puntini (stile "pixel"): le cifre su una griglia 5×7, una riga per stringa
+  var PIXEL = [
+    ['01110', '10001', '10011', '10101', '11001', '10001', '01110'],
+    ['00100', '01100', '00100', '00100', '00100', '00100', '01110'],
+    ['01110', '10001', '00001', '00010', '00100', '01000', '11111'],
+    ['11111', '00010', '00100', '00010', '00001', '10001', '01110'],
+    ['00010', '00110', '01010', '10010', '11111', '00010', '00010'],
+    ['11111', '10000', '11110', '00001', '00001', '10001', '01110'],
+    ['00110', '01000', '10000', '11110', '10001', '10001', '01110'],
+    ['11111', '00001', '00010', '00100', '01000', '01000', '01000'],
+    ['01110', '10001', '10001', '01110', '10001', '10001', '01110'],
+    ['01110', '10001', '10001', '01111', '00001', '00010', '01100']
+  ];
+  // le scelte dell'orologio e i valori di serie
+  var OROLOGIO = {
+    stile: ['segmenti', 'sottile', 'grassetto', 'pixel'], dimensione: ['medio', 'piccolo', 'grande'],
+    posizione: ['centro', 'alto', 'basso'], colore: ['bianco', 'animale', 'ambra', 'verde', 'azzurro']
+  };
 
   // Orologio a sette segmenti (a..g): quali segmenti accende ogni cifra
   var DIGITS = ['abcdef', 'bc', 'abdeg', 'abcdg', 'bcfg', 'acdfg', 'acdefg', 'abc', 'abcdefg', 'abcdfg'];
@@ -4655,6 +4676,7 @@ h1 {
     this.names = { koi: 'KARPISA' };
     this.named = null;
     this.clockOn = !!opts.clock;
+    this.clockOpz = { stile: 'segmenti', dimensione: 'medio', posizione: 'centro', colore: 'bianco', data: true };
     this.clock = null;
     this.clockStr = '';
     this.clockPrev = '';
@@ -4753,6 +4775,9 @@ h1 {
       if (!sp || usa[sp.cd]) continue;
       for (i = sp.c0; i <= sp.cd; i++) usa[i] = 1;
     }
+    // il colore delle cifre, dopo le specie: con "Come l'animale" è il pallino della specie, e
+    // segnato prima avrebbe fatto saltare tutti i suoi colori (vedi usa[sp.cd] qui sopra)
+    usa[this.coloreCifre()] = 1;
     return usa;
   };
 
@@ -5126,7 +5151,7 @@ h1 {
   // (testo, posizione in celle, trasparenza del nome mentre compare o sparisce).
   Zoo.prototype.drawOverlay = function () {
     var lab = this.nameLabel(), C = this.clock, tile = this.tile, o = this.octx, i;
-    var key = tile + '|' + (C && this.dateStr ? this.dateStr + ',' + C.dateX + ',' + C.dateY + ',' + C.dm : '') + '|' +
+    var key = tile + '|' + (C && C.data && this.dateStr ? this.dateStr + ',' + C.dateX + ',' + C.dateY + ',' + C.dm : '') + '|' +
       (lab ? lab.txt + ',' + lab.row + ',' + lab.col0 + ',' + Math.round(lab.a * 40) : '');
     if (key === this.overKey) return;
     this.overKey = key;
@@ -5136,7 +5161,7 @@ h1 {
     R.length = 0;
     o.textAlign = 'center';
     o.textBaseline = 'middle';
-    if (C && this.dateStr) {
+    if (C && C.data && this.dateStr) {
       var s = this.dateStr, size = tile * C.dm, y = C.dateY * tile, g = Math.max(1, Math.round(size * 0.07));
       o.font = '500 ' + Math.round(size * 0.66) + 'px ' + this.font;
       for (i = 0; i < s.length; i++) {
@@ -5294,16 +5319,23 @@ h1 {
 
   Zoo.prototype.layoutClock = function () {
     if (!this.clockOn) return;
-    var cols = this.cols, rows = this.rows;
-    var H = clamp(Math.round(0.13 * Math.min(cols, rows)), 11, 24);
-    var W = Math.round(H * 0.56), r = Math.max(0.9, H * 0.08);
+    var cols = this.cols, rows = this.rows, o = this.clockOpz;
+    var k = o.dimensione === 'piccolo' ? 0.7 : o.dimensione === 'grande' ? 1.4 : 1;
+    var H = clamp(Math.round(0.13 * Math.min(cols, rows) * k), Math.round(11 * k), Math.round(24 * k));
+    var pixel = o.stile === 'pixel';
+    // a puntini: un numero intero di celle per puntino, almeno 1 (piccolo), 2 (medio) o 3 (grande)
+    if (pixel) H = 7 * Math.max(o.dimensione === 'piccolo' ? 1 : o.dimensione === 'grande' ? 3 : 2, Math.round(H / 7));
+    var W = pixel ? Math.round(H * 5 / 7) : Math.round(H * 0.56);
+    var r = pixel ? H / 7 * 0.5 : Math.max(o.stile === 'sottile' ? 0.6 : 0.9, H * (o.stile === 'sottile' ? 0.05 : o.stile === 'grassetto' ? 0.12 : 0.08));
     var gap = Math.max(2, Math.round(H * 0.2)), cb = Math.max(5, Math.round(H * 0.55)) | 1;
-    var dm = Math.max(1, Math.ceil(20 / this.cell)), dg = Math.max(2, Math.round(H * 0.22));
-    var total = W * 4 + gap * 2 + cb;
-    var x0 = Math.round((cols - total) / 2), y0 = Math.round((rows - H - dg - dm) / 2);
+    var dm = Math.max(1, Math.ceil(20 / this.cell * Math.sqrt(k))), dg = Math.max(2, Math.round(H * 0.22));
+    var alto = H + (o.data ? dg + dm : 0), total = W * 4 + gap * 2 + cb;
+    // in alto e in basso non proprio sul bordo: lì ci sono barre, dock e widget
+    var f = o.posizione === 'alto' ? 0.14 : o.posizione === 'basso' ? 0.84 : 0.5;
+    var x0 = Math.round((cols - total) / 2), y0 = Math.round((rows - alto) * f);
     var xs = [x0, x0 + W + gap, x0 + 2 * W + gap + cb, x0 + 3 * W + 2 * gap + cb];
     this.clock = {
-      H: H, W: W, r: r, xs: xs, y0: y0, dm: dm, dateY: y0 + H + dg,
+      H: H, W: W, r: r, xs: xs, y0: y0, dm: dm, dateY: y0 + H + dg, pixel: pixel, data: o.data,
       colonX: x0 + 2 * W + gap + cb / 2, cx: x0 + total / 2, cy: 0, dateX: 0, box: null,
       seg: xs.map(function (ox) { return segments(ox, y0, W, H, r); })
     };
@@ -5313,11 +5345,11 @@ h1 {
 
   // ingombro di orologio + data, in celle
   Zoo.prototype.clockBox = function () {
-    var C = this.clock, n = this.dateStr.length * C.dm;
+    var C = this.clock, n = C.data ? this.dateStr.length * C.dm : 0;
     C.dateX = Math.round(C.cx - n / 2);
     var b = C.box = {
       x0: Math.min(C.xs[0], C.dateX) - 1, y0: C.y0 - 1,
-      x1: Math.max(C.xs[3] + C.W, C.dateX + n) + 1, y1: C.dateY + C.dm + 1
+      x1: Math.max(C.xs[3] + C.W, C.dateX + n) + 1, y1: C.data ? C.dateY + C.dm + 1 : C.y0 + C.H + 1
     };
     C.cy = (b.y0 + b.y1) / 2;
   };
@@ -5346,8 +5378,34 @@ h1 {
     on = !!on;
     if (on === this.clockOn) return;
     this.clockOn = on;
-    this.clock = null;
     this.clockStr = ''; // riacceso dopo ore o giorni: ora e data si rileggono da capo
+    this.rifaiOrologio();
+  };
+
+  // L'aspetto dell'orologio: { stile, dimensione, posizione, colore, data } (vedi OROLOGIO; quello
+  // che manca o non si conosce resta com'era)
+  Zoo.prototype.setClockStyle = function (o) {
+    o = o || {};
+    var opz = this.clockOpz, nuove = {};
+    Object.keys(OROLOGIO).forEach(function (k) { nuove[k] = OROLOGIO[k].indexOf(o[k]) >= 0 ? o[k] : opz[k]; });
+    nuove.data = o.data === undefined ? opz.data : o.data === true || o.data === 'true';
+    if (JSON.stringify(nuove) === JSON.stringify(opz)) return;
+    var colore = nuove.colore !== opz.colore;
+    this.clockOpz = nuove;
+    if (colore) this.buildAtlas(); // un colore che prima non era nell'atlante
+    if (this.clockOn) this.rifaiOrologio();
+  };
+
+  // il colore delle cifre nella tavolozza
+  Zoo.prototype.coloreCifre = function () {
+    var c = this.clockOpz.colore;
+    return c === 'animale' ? (this.species ? this.species.cd : 2) : CIFRE[c] || 2;
+  };
+
+  // l'orologio si rifà da capo (acceso, spento, un altro aspetto): anche la scenografia, che
+  // gli lascia il posto, e chi ci era posato
+  Zoo.prototype.rifaiOrologio = function () {
+    this.clock = null;
     this.clockT0 = -1;
     this.layoutClock();
     this.scn = null; // la scenografia si rifà, con o senza il posto per l'orologio
@@ -5359,7 +5417,16 @@ h1 {
 
   // intensità di una cella per la cifra ch in posizione k: >0 acceso, -1 segmento spento
   Zoo.prototype.digitV = function (k, ch, px, py) {
-    var C = this.clock, sg = C.seg[k], lit = DIGITS[ch] || '', r = C.r, dl = 1e9, dg = 1e9;
+    var C = this.clock;
+    if (C.pixel) {
+      // a puntini: il puntino della griglia 5×7 sotto la cella, acceso o spento
+      var pw = C.W / 5, ph = C.H / 7, bx = Math.floor((px - C.xs[k]) / pw), by = Math.floor((py - C.y0) / ph);
+      if (bx < 0 || by < 0 || bx > 4 || by > 6) return 0;
+      var ddx = (px - C.xs[k]) / pw - bx - 0.5, ddy = (py - C.y0) / ph - by - 0.5, dd = ddx * ddx + ddy * ddy;
+      if (dd > 0.2) return 0;
+      return (PIXEL[ch] || PIXEL[0])[by].charAt(bx) === '1' ? 0.98 - dd : -1;
+    }
+    var sg = C.seg[k], lit = DIGITS[ch] || '', r = C.r, dl = 1e9, dg = 1e9;
     for (var s = 0; s < 7; s++) {
       var q = sg[s], d = segD(px, py, q[0], q[1], q[2], q[3]);
       if (lit.indexOf(SEGS.charAt(s)) >= 0) { if (d < dl) dl = d; } else if (d < dg) dg = d;
@@ -5369,7 +5436,7 @@ h1 {
   };
 
   Zoo.prototype.drawClock = function () {
-    var C = this.clock, H = C.H, W = C.W, i, j, k;
+    var C = this.clock, H = C.H, W = C.W, i, j, k, cc = this.coloreCifre();
     var p = this.clockT0 < 0 ? 1 : clamp((this.t - this.clockT0) / 0.9, 0, 1);
     for (k = 0; k < 4; k++) {
       var nd = +this.clockStr.charAt(k), od = +this.clockPrev.charAt(k), mix = od !== nd && p < 1;
@@ -5378,7 +5445,7 @@ h1 {
           var h = mix ? hash2(i * 7 + 3, j * 13 + 5) : 0;
           var v = this.digitV(k, mix && h > p ? od : nd, i + 0.5, j + 0.5);
           if (mix && v > 0 && Math.abs(h - p) < 0.14) v = 0.35 + 0.65 * this.rnd(); // bordo che scintilla
-          if (v > 0) this.put(i, j, v, 2, 1);
+          if (v > 0) this.put(i, j, v, cc, 1);
           else if (v < 0) this.put(i, j, 0.1, 3, 0.4);
         }
       }
@@ -5443,7 +5510,15 @@ h1 {
 
   // un punto a caso su un segmento acceso
   Zoo.prototype.perchSpot = function () {
-    var C = this.clock, k = Math.floor(this.rnd() * 4), lit = DIGITS[+this.clockStr.charAt(k)];
+    var C = this.clock, k = Math.floor(this.rnd() * 4);
+    if (C.pixel) {
+      // a puntini: su un puntino acceso
+      var righe = PIXEL[+this.clockStr.charAt(k)] || PIXEL[0], accesi = [];
+      righe.forEach(function (riga, by) { for (var bx = 0; bx < 5; bx++) if (riga.charAt(bx) === '1') accesi.push([bx, by]); });
+      var p = accesi[Math.floor(this.rnd() * accesi.length)];
+      return { x: C.xs[k] + (p[0] + 0.5) * C.W / 5, y: C.y0 + (p[1] + 0.5) * C.H / 7 };
+    }
+    var lit = DIGITS[+this.clockStr.charAt(k)];
     var q = C.seg[k][SEGS.indexOf(lit.charAt(Math.floor(this.rnd() * lit.length)))];
     var u = 0.2 + 0.6 * this.rnd();
     return { x: lerp(q[0], q[2], u), y: lerp(q[1], q[3], u) };
@@ -5847,6 +5922,7 @@ h1 {
     if (name === 'musica') { impostaMusica(val); return; }
     if (name === 'pomodoro') { impostaPomodoro(val); return; }
     if (name === 'orologio') { zoo.setClock(val === true || val === 'true'); return; }
+    if (name === 'orologioAspetto') { zoo.setClockStyle(asObject(val)); return; }
     if (name === 'tema') { setTema(val); return; }
     if (name === 'fps') { zoo.setFps(val); return; }
     if (name === 'vsync') { zoo.vsync = val === true || val === 'true'; return; }
@@ -6347,16 +6423,34 @@ h1 {
     });
   }
 
-  /* Orologio al centro: lo spegne il programma con zooSetting('orologio', false), nel
-     browser index.html?orologio=0 e in Lively la casella "Orologio al centro"
+  /* L'orologio: lo spegne il programma con zooSetting('orologio', false) (l'aspetto con
+     zooSetting('orologioAspetto', {...})), nel browser index.html?orologio=0 e in Lively la
+     casella "Orologio"
      (LivelyProperties.json; Lively chiama livelyPropertyListener). */
   var qo = /[?&]orologio=([^&#]*)/.exec(location.search);
   if (qo) zoo.setClock(!/^(0|no|off|false)$/i.test(qo[1]));
+  // l'aspetto: ?orologio-stile=pixel&orologio-dimensione=grande&orologio-posizione=alto
+  // &orologio-colore=ambra&orologio-data=0
+  var aspetto = {};
+  ['stile', 'dimensione', 'posizione', 'colore', 'data'].forEach(function (k) {
+    var m = new RegExp('[?&]orologio-' + k + '=([^&#]*)').exec(location.search);
+    if (m) aspetto[k] = k === 'data' ? !/^(0|no|off|false)$/i.test(m[1]) : decodeURIComponent(m[1]).toLowerCase();
+  });
+  zoo.setClockStyle(aspetto);
   // la neve delle feste: index.html?neve=0 la spegne, ?neve=sempre la fa cadere anche fuori stagione
   var qn = /[?&]neve=([^&#]*)/.exec(location.search);
   if (qn) zoo.neveOpz = /^sempre$/i.test(qn[1]) ? 'sempre' : !/^(0|no|off|false)$/i.test(qn[1]);
   window.livelyPropertyListener = function (name, val) {
     if (name === 'orologio') zoo.setClock(val === true || val === 'true');
+    // le tendine dell'orologio, nell'ordine delle voci di LivelyProperties.json
+    var tendine = {
+      orologioStile: ['stile', ['segmenti', 'sottile', 'grassetto', 'pixel']],
+      orologioDimensione: ['dimensione', ['piccolo', 'medio', 'grande']],
+      orologioPosizione: ['posizione', ['centro', 'alto', 'basso']],
+      orologioColore: ['colore', ['bianco', 'animale', 'ambra', 'verde', 'azzurro']]
+    };
+    if (tendine[name]) { var t = {}; t[tendine[name][0]] = tendine[name][1][+val] || val; zoo.setClockStyle(t); }
+    if (name === 'orologioData') zoo.setClockStyle({ data: val === true || val === 'true' });
     if (name === 'neve') zoo.neveOpz = val === true || val === 'true';
     // le tendine di Lively passano la posizione della voce scelta
     if (name === 'tema') setTema(['scuro', 'chiaro', 'auto'][+val] || val);

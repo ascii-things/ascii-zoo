@@ -1,6 +1,54 @@
 {
   "orologio": {
-    "text": "Orologio al centro",
+    "text": "Orologio",
+    "type": "checkbox",
+    "value": true
+  },
+  "orologioStile": {
+    "text": "Stile delle cifre",
+    "type": "dropdown",
+    "value": 0,
+    "items": [
+      "Sette segmenti",
+      "Sottile",
+      "Grassetto",
+      "Pixel"
+    ]
+  },
+  "orologioDimensione": {
+    "text": "Dimensione dell'orologio",
+    "type": "dropdown",
+    "value": 1,
+    "items": [
+      "Piccolo",
+      "Medio",
+      "Grande"
+    ]
+  },
+  "orologioPosizione": {
+    "text": "Posizione dell'orologio",
+    "type": "dropdown",
+    "value": 0,
+    "items": [
+      "Al centro",
+      "In alto",
+      "In basso"
+    ]
+  },
+  "orologioColore": {
+    "text": "Colore delle cifre",
+    "type": "dropdown",
+    "value": 0,
+    "items": [
+      "Bianco",
+      "Come l'animale",
+      "Ambra",
+      "Verde",
+      "Azzurro"
+    ]
+  },
+  "orologioData": {
+    "text": "Data sotto l'ora",
     "type": "checkbox",
     "value": true
   },
@@ -13,6 +61,10 @@
     "text": "Tema",
     "type": "dropdown",
     "value": 0,
-    "items": ["Scuro", "Chiaro", "Come il sistema"]
+    "items": [
+      "Scuro",
+      "Chiaro",
+      "Come il sistema"
+    ]
   }
 }

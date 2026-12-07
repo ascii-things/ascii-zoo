@@ -233,6 +233,25 @@ pub const TEMI: [(&str, &str); 3] = [("scuro", "Scuro"), ("chiaro", "Chiaro"), (
 /// lo sfondo si disegna più grande dello schermo
 pub const FOTOGRAMMI: [(u32, &str); 3] = [(30, "30 (più fluido)"), (20, "20"), (15, "15 (più leggero)")];
 
+/// l'aspetto dell'orologio, un sottomenu per gruppo: (nome del sottomenu, scelte (valore per la
+/// pagina e per Config, nome nel menu)); la prima scelta è quella di serie, tranne la dimensione
+pub const OROLOGIO: [(&str, &[(&str, &str)]); 4] = [
+    ("Stile delle cifre", &[("segmenti", "Sette segmenti"), ("sottile", "Sottile"), ("grassetto", "Grassetto"), ("pixel", "Pixel (a puntini)")]),
+    ("Dimensione", &[("piccolo", "Piccolo"), ("medio", "Medio"), ("grande", "Grande")]),
+    ("Posizione", &[("centro", "Al centro"), ("alto", "In alto"), ("basso", "In basso")]),
+    ("Colore", &[("bianco", "Bianco"), ("animale", "Come l'animale"), ("ambra", "Ambra"), ("verde", "Verde"), ("azzurro", "Azzurro")]),
+];
+
+/// la scelta di un gruppo di OROLOGIO nelle impostazioni
+fn orologio_cfg(cfg: &mut Config, gruppo: usize) -> &mut String {
+    match gruppo {
+        0 => &mut cfg.orologio_stile,
+        1 => &mut cfg.orologio_dimensione,
+        2 => &mut cfg.orologio_posizione,
+        _ => &mut cfg.orologio_colore,
+    }
+}
+
 /// aspetto dei widget: (valore per la pagina, nome nel menu)
 pub const DIMENSIONI: [(&str, &str); 3] = [("piccoli", "Piccoli"), ("normali", "Normali"), ("grandi", "Grandi")];
 pub const CORNICI: [(&str, &str); 3] = [
@@ -408,7 +427,12 @@ pub struct Menus {
     pub widget_schermi: Vec<(String, CheckMenuItem)>,
     widget_schermi_fissi: Vec<(String, CheckMenuItem)>,
     pub clic: CheckMenuItem,
+    /// "Orologio > Mostra l'orologio"
     pub orologio: CheckMenuItem,
+    /// "Orologio": le scelte dei sottomenu di OROLOGIO, (gruppo, posizione nel gruppo, voce)
+    pub orologio_scelte: Vec<(usize, usize, CheckMenuItem)>,
+    /// "Orologio > Data sotto l'ora"
+    pub orologio_data: CheckMenuItem,
     /// "Neve durante le feste"
     pub neve: CheckMenuItem,
     pub koi: CheckMenuItem,
@@ -669,6 +693,16 @@ impl Core {
 
     pub fn js_orologio(&self) -> String {
         format!("window.zooSetting && zooSetting('orologio', {})", self.cfg.orologio)
+    }
+
+    /// l'aspetto dell'orologio (stile, dimensione, posizione, colore, data)
+    pub fn js_orologio_aspetto(&self) -> String {
+        let c = &self.cfg;
+        let v = serde_json::json!({
+            "stile": c.orologio_stile, "dimensione": c.orologio_dimensione, "posizione": c.orologio_posizione,
+            "colore": c.orologio_colore, "data": c.orologio_data,
+        });
+        format!("window.zooSetting && zooSetting('orologioAspetto', {v})")
     }
 
     /// la neve delle feste; ASCII_ZOO_NEVE=sempre la fa cadere anche fuori stagione (per le prove)
@@ -986,6 +1020,7 @@ impl Core {
             format!("window.zooSetting && zooSetting('vsync', {})", cfg!(target_os = "linux")),
             self.js_nomi(),
             self.js_rotazione(schermo),
+            self.js_orologio_aspetto(),
             self.js_orologio(),
             self.js_neve(),
             format!(
@@ -1302,6 +1337,17 @@ impl Core {
         } else if id == m.orologio.id().0 {
             self.cfg.orologio = m.orologio.is_checked();
             Some(self.js_orologio())
+        } else if let Some(&(g, k, _)) = m.orologio_scelte.iter().find(|x| x.2.id().0 == id) {
+            *orologio_cfg(&mut self.cfg, g) = OROLOGIO[g].1[k].0.to_string();
+            for (g2, k2, item) in &self.menus.orologio_scelte {
+                if *g2 == g {
+                    item.set_checked(*k2 == k);
+                }
+            }
+            Some(self.js_orologio_aspetto())
+        } else if id == m.orologio_data.id().0 {
+            self.cfg.orologio_data = m.orologio_data.is_checked();
+            Some(self.js_orologio_aspetto())
         } else if id == m.neve.id().0 {
             self.cfg.neve_feste = m.neve.is_checked();
             Some(self.js_neve())
@@ -1477,6 +1523,29 @@ fn titolo_sfondo() -> &'static str {
     }
 }
 
+/// "Orologio": acceso o spento, un sottomenu per ogni gruppo di OROLOGIO, la data. Un valore
+/// sconosciuto nella config vale come quello di serie (la pagina fa lo stesso)
+fn orologio_sub(m: &mut Menus, cfg: &Config) -> Submenu {
+    let sub = Submenu::new("Orologio", true);
+    let _ = sub.append(&m.orologio);
+    let _ = sub.append(&PredefinedMenuItem::separator());
+    let mut c = cfg.clone();
+    for (g, (nome, scelte)) in OROLOGIO.iter().enumerate() {
+        let gruppo = Submenu::new(*nome, true);
+        let attuale = orologio_cfg(&mut c, g).clone();
+        let di_serie = if g == 1 { "medio" } else { scelte[0].0 };
+        let attuale = if scelte.iter().any(|s| s.0 == attuale) { attuale } else { di_serie.to_string() };
+        for (k, (valore, etichetta)) in scelte.iter().enumerate() {
+            let item = CheckMenuItem::new(*etichetta, true, *valore == attuale, None);
+            let _ = gruppo.append(&item);
+            m.orologio_scelte.push((g, k, item));
+        }
+        let _ = sub.append(&gruppo);
+    }
+    let _ = sub.append(&m.orologio_data);
+    sub
+}
+
 fn build_menu(cfg: &Config, solo_windows: bool) -> (Menu, Menus) {
     let menu = Menu::new();
     if ESTENSIONE_VECCHIA.get().is_some() {
@@ -1646,7 +1715,9 @@ fn build_menu(cfg: &Config, solo_windows: bool) -> (Menu, Menus) {
         widget_schermi,
         widget_schermi_fissi: Vec::new(),
         clic: CheckMenuItem::new("Clic sul desktop agli animali", true, cfg.clic_desktop, None),
-        orologio: CheckMenuItem::new("Orologio al centro", true, cfg.orologio, None),
+        orologio: CheckMenuItem::new("Mostra l'orologio", true, cfg.orologio, None),
+        orologio_scelte: Vec::new(),
+        orologio_data: CheckMenuItem::new("Data sotto l'ora", true, cfg.orologio_data, None),
         neve: CheckMenuItem::new("Neve durante le feste (1/12 – 6/1)", true, cfg.neve_feste, None),
         koi: CheckMenuItem::new("Koi nello stagno in carica (con \"A rotazione\")", true, cfg.koi_in_carica, None),
         batteria: CheckMenuItem::new("Pausa a batteria", true, cfg.pausa_batteria, None),
@@ -1687,7 +1758,7 @@ fn build_menu(cfg: &Config, solo_windows: bool) -> (Menu, Menus) {
     let _ = menu.append(&m.pomodoro_sub);
     let _ = menu.append(&tema_sub);
     let _ = menu.append(&fotogrammi_sub);
-    let _ = menu.append(&m.orologio);
+    let _ = menu.append(&orologio_sub(&mut m, cfg));
     let _ = menu.append(&m.neve);
     let _ = menu.append(&m.koi);
     let _ = menu.append(&m.clic);

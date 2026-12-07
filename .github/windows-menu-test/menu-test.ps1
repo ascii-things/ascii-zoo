@@ -2,7 +2,7 @@
 #
 # Avvia ascii-zoo.exe con una configurazione pulita, apre il menu come dopo un clic destro
 # sull'icona e lo usa con clic e tasti veri (SendInput). Controlla che:
-# - un clic su una spunta (Orologio al centro, Tema > Chiaro) lasci il menu aperto, nello
+# - un clic su una spunta (Neve durante le feste, Tema > Chiaro) lasci il menu aperto, nello
 #   stesso sottomenu, con la spunta cambiata e l'impostazione salvata in config.json;
 # - Invio su una spunta faccia lo stesso;
 # - Esc, un clic fuori e le voci definitive (Ricarica sfondo) chiudano il menu;
@@ -288,21 +288,21 @@ Write-Host ([W]::Describe($root))
 Foto '1-menu-aperto'
 
 # 2. due clic di fila su una spunta del primo livello
-$pos = [W]::Find($root, 'Orologio al centro')
+$pos = [W]::Find($root, 'Neve durante le feste')
 $c = [W]::Center($root, $pos)
-if ($null -eq $c) { Avviso "non trovo il rettangolo di 'Orologio al centro' (pos $pos)"; Fine 1 }
+if ($null -eq $c) { Avviso "non trovo il rettangolo di 'Neve durante le feste' (pos $pos)"; Fine 1 }
 $prima = [W]::Checked($root, $pos)
 $n = [W]::Click($c[0], $c[1])
 if ($n -ne 3) { Avviso "SendInput ha accettato $n eventi su 3: il runner non riceve clic simulati"; Fine 0 }
 Start-Sleep -Milliseconds 800
-Esito ((Menus).Count -ge 1) "clic su 'Orologio al centro': il menu resta aperto"
-Esito ([W]::Checked($root, $pos) -ne $prima) "la spunta di 'Orologio al centro' cambia ($prima -> $([W]::Checked($root, $pos)))"
-Esito ((Cfg).orologio -eq (-not $prima)) "config.json: orologio = $((Cfg).orologio)"
+Esito ((Menus).Count -ge 1) "clic su 'Neve durante le feste': il menu resta aperto"
+Esito ([W]::Checked($root, $pos) -ne $prima) "la spunta di 'Neve durante le feste' cambia ($prima -> $([W]::Checked($root, $pos)))"
+Esito ((Cfg).neve_feste -eq (-not $prima)) "config.json: neve_feste = $((Cfg).neve_feste)"
 [W]::Click($c[0], $c[1]) | Out-Null
 Start-Sleep -Milliseconds 800
-Esito ((Menus).Count -ge 1) "secondo clic su 'Orologio al centro': il menu resta aperto"
+Esito ((Menus).Count -ge 1) "secondo clic su 'Neve durante le feste': il menu resta aperto"
 Esito ([W]::Checked($root, $pos) -eq $prima) "la spunta torna com'era ($prima)"
-Esito ((Cfg).orologio -eq $prima) "config.json: orologio = $((Cfg).orologio)"
+Esito ((Cfg).neve_feste -eq $prima) "config.json: neve_feste = $((Cfg).neve_feste)"
 
 # 3. un sottomenu: Tema > Chiaro resta nel sottomenu
 $tp = [W]::Find($root, 'Tema')
@@ -409,13 +409,13 @@ if ($dlg -ne [IntPtr]::Zero) {
     Start-Sleep -Milliseconds 1500
     Esito ((Menus).Count -ge 1) "dopo 1,5 secondi c'è ancora"
     $root = [W]::HMenu((Menus)[0])
-    $pos = [W]::Find($root, 'Orologio al centro')
+    $pos = [W]::Find($root, 'Neve durante le feste')
     $prima = [W]::Checked($root, $pos)
     $c = [W]::Center($root, $pos)
     [W]::Click($c[0], $c[1]) | Out-Null
     Start-Sleep -Milliseconds 800
-    Esito ((Menus).Count -ge 1) "dopo il nome, clic su 'Orologio al centro': il menu resta aperto"
-    Esito ((Cfg).orologio -eq (-not $prima)) "config.json: orologio = $((Cfg).orologio)"
+    Esito ((Menus).Count -ge 1) "dopo il nome, clic su 'Neve durante le feste': il menu resta aperto"
+    Esito ((Cfg).neve_feste -eq (-not $prima)) "config.json: neve_feste = $((Cfg).neve_feste)"
     Foto '4-dopo-il-nome-menu-aperto'
     [W]::Click($sw - 40, 40) | Out-Null
     Esito (AspettaChiuso) "clic fuori: il menu si chiude"
@@ -453,6 +453,41 @@ if ($null -ne $c) {
     [W]::Click($c[0], $c[1]) | Out-Null
     Start-Sleep -Milliseconds 800
     Esito ((Cfg).animale -eq 0) "Sfondo > A rotazione: config.json: animale = $((Cfg).animale)"
+}
+[W]::Click($sw - 40, 40) | Out-Null
+Esito (AspettaChiuso) "clic fuori: il menu si chiude"
+
+# 10. l'aspetto dell'orologio: Orologio > Stile delle cifre > Pixel va in config.json, poi di
+#     nuovo Sette segmenti
+Esito (ApriMenu) "il menu si riapre (via: $via)"
+$root = [W]::HMenu((Menus)[0])
+$op = [W]::Find($root, 'Orologio')
+$c = [W]::Center($root, $op)
+if ($null -eq $c) { Esito $false "c'è la voce Orologio"; Fine 1 }
+[W]::Move($c[0], $c[1]) | Out-Null
+if (-not (AspettaMenu 2)) { [W]::Click($c[0], $c[1]) | Out-Null; AspettaMenu 2 | Out-Null }
+$orologio = [W]::GetSubMenu($root, $op)
+Write-Host ([W]::Describe($orologio))
+$sp = [W]::Find($orologio, 'Stile delle cifre')
+$c = [W]::Center($orologio, $sp)
+if ($null -eq $c) { Esito $false "il sottomenu Orologio si apre"; Fine 1 }
+[W]::Move($c[0], $c[1]) | Out-Null
+if (-not (AspettaMenu 3)) { [W]::Click($c[0], $c[1]) | Out-Null; AspettaMenu 3 | Out-Null }
+$stili = [W]::GetSubMenu($orologio, $sp)
+Write-Host ([W]::Describe($stili))
+$px = [W]::Find($stili, 'Pixel')
+$c = [W]::Center($stili, $px)
+if ($null -eq $c) { Esito $false "il sottomenu Orologio > Stile delle cifre si apre"; Fine 1 }
+[W]::Click($c[0], $c[1]) | Out-Null
+Start-Sleep -Milliseconds 1000
+Esito ([W]::Checked($stili, $px)) "spunta su Pixel"
+Esito ((Cfg).orologio_stile -eq 'pixel') "config.json: orologio_stile = $((Cfg).orologio_stile)"
+Foto '6-orologio-pixel'
+$c = [W]::Center($stili, [W]::Find($stili, 'Sette segmenti'))
+if ($null -ne $c) {
+    [W]::Click($c[0], $c[1]) | Out-Null
+    Start-Sleep -Milliseconds 800
+    Esito ((Cfg).orologio_stile -eq 'segmenti') "Sette segmenti: config.json: orologio_stile = $((Cfg).orologio_stile)"
 }
 [W]::Click($sw - 40, 40) | Out-Null
 Esito (AspettaChiuso) "clic fuori: il menu si chiude"

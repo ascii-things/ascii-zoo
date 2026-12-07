@@ -75,6 +75,15 @@ pub struct Config {
     /// l'orologio con la data al centro dello schermo (spento: gli animali e la scenografia
     /// usano anche il centro)
     pub orologio: bool,
+    /// l'aspetto dell'orologio (le scelte sono in shared::OROLOGIO): stile delle cifre
+    /// ("segmenti", "sottile", "grassetto", "pixel"), dimensione ("piccolo", "medio", "grande"),
+    /// posizione ("centro", "alto", "basso"), colore ("bianco", "animale", "ambra", "verde", "azzurro")
+    pub orologio_stile: String,
+    pub orologio_dimensione: String,
+    pub orologio_posizione: String,
+    pub orologio_colore: String,
+    /// la data sotto l'ora
+    pub orologio_data: bool,
     /// dal 1° dicembre al 6 gennaio un po' di neve cade su tutti gli sfondi (la pagina guarda la data)
     pub neve_feste: bool,
     /// tema dello sfondo: "scuro", "chiaro" o "sistema" (segue il tema chiaro o scuro del sistema)
@@ -128,6 +137,11 @@ impl Default for Config {
             animale_schermi: BTreeMap::new(),
             clic_desktop: true,
             orologio: true,
+            orologio_stile: "segmenti".into(),
+            orologio_dimensione: "medio".into(),
+            orologio_posizione: "centro".into(),
+            orologio_colore: "bianco".into(),
+            orologio_data: true,
             neve_feste: true,
             tema: "scuro".into(),
             fotogrammi: 30,
