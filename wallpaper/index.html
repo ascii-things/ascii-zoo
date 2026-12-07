@@ -290,9 +290,6 @@ h1 {
       <input id="auto" type="checkbox">
       Cambia animale ogni minuto
     </label>
-    <label for="lafoto">La tua foto, fatta di caratteri
-      <input id="lafoto" type="file" accept="image/*">
-    </label>
     <button type="button" id="foto">Scarica una foto dello sfondo <kbd>P</kbd></button>
     <button type="button" id="hide">Nascondi l'interfaccia <kbd>H</kbd></button>
   </div>
@@ -4285,8 +4282,8 @@ h1 {
   // ==== fine inverno ====
 
   // ==== paesaggio: foto ====
-  // La tua foto: l'immagine scelta dal menu ("Sfondo > Scegli la foto…"; nel browser dalle
-  // impostazioni), fatta di caratteri. Ogni cella prende il colore medio del suo pezzo di
+  // La tua foto: l'immagine scelta dal menu del programma ("Sfondo > Scegli la foto…"), fatta
+  // di caratteri. Ogni cella prende il colore medio del suo pezzo di
   // foto, tra 16 colori scelti dalla foto stessa, e un carattere tanto più pieno quanto più
   // lì la foto è chiara (nel tema chiaro il contrario: inchiostro sulla carta). Ogni tanto una
   // luce passa in diagonale. Senza foto, una cornice vuota che la aspetta.
@@ -5796,8 +5793,8 @@ h1 {
     try { return JSON.parse(val) || {}; } catch (e) { return {}; }
   }
   /* La tua foto (lo sfondo "foto"): dal programma, zooSetting('foto', 'data:image/…'), già
-     ridotta; nel browser dalle impostazioni, ridotta qui e tenuta in localStorage. */
-  var fotoUrl = '', FOTO_KEY = 'asciizoo.foto';
+     ridotta (vedi zooFotoRiduci). */
+  var fotoUrl = '';
   function impostaFoto(url) {
     if (typeof url !== 'string' || url.indexOf('data:image/') !== 0) url = '';
     if (url === fotoUrl) return;
@@ -5831,25 +5828,6 @@ h1 {
     riduciFoto(url, function (r) { window.zooFotoRidotta = r; });
     return 'ok';
   };
-  if (!wallpaper) {
-    try { impostaFoto(localStorage.getItem(FOTO_KEY) || ''); } catch (e) { /* senza memoria: nessuna foto */ }
-    $('lafoto').addEventListener('change', function () {
-      var f = this.files && this.files[0];
-      if (!f) return;
-      var lettore = new FileReader();
-      lettore.onload = function () {
-        riduciFoto(lettore.result, function (r) {
-          if (r.indexOf('data:image/') !== 0) return;
-          try { localStorage.setItem(FOTO_KEY, r); } catch (e) { /* troppo grande per la memoria: solo per adesso */ }
-          impostaFoto(r);
-          setMode('foto');
-          closePanel();
-        });
-      };
-      lettore.readAsDataURL(f);
-    });
-  }
-
   /* Clic sul desktop, passato dal programma (pixel CSS dello schermo). */
   window.zooPoke = function (x, y) { if (isFinite(x) && isFinite(y)) zoo.poke(+x, +y); };
 

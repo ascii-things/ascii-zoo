@@ -10,6 +10,8 @@ BIN=$(realpath "$1"); OUT=$(realpath -m "${2:-.}"); QUI=$(dirname "$(realpath "$
 mkdir -p "$OUT"
 T=$(mktemp -d)
 export XDG_RUNTIME_DIR=$T/run HOME=$T/casa
+# tutto nella cartella della prova (sui runner di GitHub XDG_CONFIG_HOME punta altrove)
+export XDG_CONFIG_HOME=$HOME/.config XDG_DATA_HOME=$HOME/.local/share XDG_CACHE_HOME=$HOME/.cache
 mkdir -p "$XDG_RUNTIME_DIR" "$HOME/.config"; chmod 700 "$XDG_RUNTIME_DIR"
 export WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1
 export XDG_CURRENT_DESKTOP=sway XDG_SESSION_TYPE=wayland LANG=C.UTF-8

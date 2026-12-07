@@ -703,6 +703,8 @@ impl App {
                 let gw = s.window.gtk_window();
                 gw.hide();
                 gw.show();
+                // la superficie è nuova: di nuovo i clic come da "Clic sul desktop"
+                trasparente_ai_clic(gw, !self.core.cfg.clic_desktop);
             }
         }
     }
