@@ -92,6 +92,30 @@ jobs:
           elseif (-not (Select-String -Path scene-win.log -SimpleMatch -Pattern 'voce tolta dal menu (Ok(()))' -Quiet)) { Write-Error "il controllo degli aggiornamenti non è finito (curl di Windows)"; exit 1 }
           Remove-Item -Recurse -Force $dir
 
+      # La tua foto: come scelta da "Sfondo > Scegli la foto…" (ASCII_ZOO_FOTO_PROVA salta la
+      # finestra), la pagina in WebView2 la riduce, l'app la salva e la mette come sfondo (22)
+      - name: Prova - la tua foto
+        continue-on-error: ${{ startsWith(github.ref, 'refs/tags/') }}
+        shell: pwsh
+        timeout-minutes: 3
+        run: |
+          $cfg = Join-Path $env:APPDATA 'AsciiZoo'
+          New-Item -ItemType Directory -Force $cfg | Out-Null
+          Remove-Item (Join-Path $cfg 'foto.jpg') -ErrorAction SilentlyContinue
+          Set-Content (Join-Path $cfg 'config.json') '{"clic_desktop": false}'
+          $env:ASCII_ZOO_LOG = '1'
+          $env:ASCII_ZOO_FOTO_PROVA = (Resolve-Path wallpaper\thumbnail.jpg).Path
+          $p = Start-Process app\target\release\ascii-zoo.exe -PassThru -RedirectStandardError foto-win.log
+          Start-Sleep 20
+          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+          Start-Sleep 2
+          Get-Content foto-win.log | Select-String 'foto'
+          if (-not (Select-String -Path foto-win.log -Pattern 'la tua foto: salvata' -Quiet)) { Write-Error "la foto non è stata preparata e salvata"; exit 1 }
+          $c = Get-Content (Join-Path $cfg 'config.json') -Raw | ConvertFrom-Json
+          if ($c.animale -ne 22) { Write-Error "config.json: animale = $($c.animale) invece di 22 (La tua foto)"; exit 1 }
+          Remove-Item (Join-Path $cfg 'foto.jpg')
+          Remove-Item (Join-Path $cfg 'config.json')
+
       # avvio con Windows: l'attività pianificata all'accesso più la chiave Run (riserva), tutte e
       # due con --accesso. L'attività la si fa partire davvero (schtasks /Run): l'app parte da
       # Task Scheduler (oggetto job, priorità, cartella); una seconda copia con --accesso trova
@@ -457,6 +481,28 @@ jobs:
           else grep -qF "voce tolta dal menu (Ok(()))" scene-macos.log || { echo "::error::il controllo degli aggiornamenti non è finito"; exit 1; }; fi
           head -3 "$dir/scene/di-serie/koi.js"
           rm -rf "$dir/scene"
+          if [ -f config-prima.json ]; then mv config-prima.json "$dir/config.json"; else rm -f "$dir/config.json"; fi
+
+      # La tua foto: come scelta dal menu (ASCII_ZOO_FOTO_PROVA salta la finestra), la pagina in
+      # WKWebView la riduce, l'app la salva e la mette come sfondo (22); nella foto lo sfondo
+      - name: Prova - la tua foto
+        continue-on-error: ${{ startsWith(github.ref, 'refs/tags/') }}
+        run: |
+          dir="$HOME/Library/Application Support/AsciiZoo"
+          mkdir -p "$dir" prova-screensaver
+          rm -f "$dir/foto.jpg"
+          cp "$dir/config.json" config-prima.json 2>/dev/null || true
+          echo '{"clic_desktop": false}' > "$dir/config.json"
+          ASCII_ZOO_LOG=1 ASCII_ZOO_FOTO_PROVA="$PWD/wallpaper/thumbnail.jpg" "build/ASCII Zoo.app/Contents/MacOS/ascii-zoo" 2> foto-macos.log &
+          pid=$!
+          sleep 20
+          screencapture -x prova-screensaver/la-tua-foto.png || echo "::warning::screenshot non riuscito"
+          kill "$pid" || true
+          sleep 1
+          grep "foto" foto-macos.log || true
+          grep -q "la tua foto: salvata" foto-macos.log || { echo "::error::la foto non è stata preparata e salvata"; exit 1; }
+          grep -q '"animale": 22' "$dir/config.json" || { echo "::error::La tua foto non è lo sfondo: $(grep animale "$dir/config.json")"; exit 1; }
+          rm -f "$dir/foto.jpg"
           if [ -f config-prima.json ]; then mv config-prima.json "$dir/config.json"; else rm -f "$dir/config.json"; fi
 
       # all'avvio l'app ha rimesso la sua versione dello screensaver al posto di quella vecchia
@@ -833,7 +879,7 @@ jobs:
       - name: Prova - sfondo sotto le finestre, clic sul desktop
         run: |
           tar -C dist -xzf dist/ascii-zoo-linux-x86_64.tar.gz
-          dbus-run-session -- bash .github/sway-test/run.sh dist/ascii-zoo-linux-x86_64/ascii-zoo prova-sway
+          ASCII_ZOO_FOTO_PROVA=$PWD/wallpaper/thumbnail.jpg dbus-run-session -- bash .github/sway-test/run.sh dist/ascii-zoo-linux-x86_64/ascii-zoo prova-sway
       - name: Prova - senza gtk-layer-shell nessuna finestra, solo l'icona
         if: ${{ !cancelled() }}
         run: |
