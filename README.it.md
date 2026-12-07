@@ -44,7 +44,7 @@ Ogni animale è una forma calcolata cella per cella: ogni cella accesa diventa u
 
 ## I paesaggi
 
-Oltre agli animali, sette paesaggi senza animali, le sette scene dello screensaver anche come sfondo, e **La tua foto**. Nel menu del programma **Sfondo** ha due sottomenu, **Animali** e **Paesaggi**, e in **In rotazione** si sceglie quali animali e quali paesaggi far girare.
+Oltre agli animali, sette paesaggi senza animali, le sette scene dello screensaver anche come sfondo, più **La tua foto** e **Giorno e notte** (questi due solo come sfondo). Nel menu del programma **Sfondo** ha due sottomenu, **Animali** e **Paesaggi**, e in **In rotazione** si sceglie quali animali e quali paesaggi far girare.
 
 <p align="center">
   <img src="docs/landscapes.png" alt="I sei paesaggi con l'orologio: stelle, pioggia e lampi, falò, aurora sulle montagne, gioco della vita, mare di notte con la luna" width="100%">
@@ -59,6 +59,7 @@ Oltre agli animali, sette paesaggi senza animali, le sette scene dello screensav
 | **Gioco della vita** | le cellule di Conway cambiano colore invecchiando e lasciano una scia; se il mondo si ferma ne arrivano di nuove |
 | **Mare di notte** | la luna con i crateri, le nuvole, il riflesso che tremola sulle onde e una barchetta a vela che attraversa |
 | **Inverno** | una notte con la neve: nevica a tre profondità con il vento che va e viene, sugli abeti e su una baita con la finestra accesa e il fumo dal camino; un clic è una folata, e vicino a terra la neve si alza in uno sbuffo |
+| **Giorno e notte** | il cielo di adesso: il sole sta dove è davvero a quest'ora, con il suo arco della giornata puntinato; di notte le stelle e la luna con la sua fase, poi l'ora blu, l'alba a sinistra, il giorno azzurro con le nuvole, il tramonto a destra, sopra le colline. Il posto sulla Terra lo ricava dal fuso orario del PC (per le città più grandi le loro coordinate, se no in modo approssimato), senza internet: alba e tramonto tornano con quelli veri entro pochi minuti. Nel browser `index.html?ora=06:30` lo mostra a un'altra ora, `?ora=veloce` fa passare un giorno intero in due minuti |
 | **La tua foto** | una tua foto fatta di caratteri: ogni cella prende il colore del suo pezzo di foto, tra 16 colori scelti dalla foto stessa, e un carattere più pieno dove la foto è più chiara (nel tema chiaro il contrario, inchiostro sulla carta); ogni tanto una luce passa in diagonale. Sotto l'orologio la foto si scurisce, così l'ora si legge |
 
 Sono scritti come le [scene tue](#scene-tue): anche loro si trovano come file in `di-serie` e si possono copiare e cambiare.

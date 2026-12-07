@@ -41,7 +41,7 @@ pub const SPECIE: [(&str, &str); 14] = [
 
 /// i paesaggi di serie, dopo gli animali nella pagina: sfondi senza animali, gli stessi
 /// dello screensaver (dreams/), con gli stessi id. (id, nome nel menu)
-pub const PAESAGGI: [(&str, &str); 8] = [
+pub const PAESAGGI: [(&str, &str); 9] = [
     ("stelle", "Stelle"),
     ("pioggia", "Pioggia e lampi"),
     ("fuoco", "Falò"),
@@ -51,6 +51,8 @@ pub const PAESAGGI: [(&str, &str); 8] = [
     ("inverno", "Inverno"),
     // la foto scelta dall'utente, fatta di caratteri (foto_sfondo.rs); non è nello screensaver
     (crate::foto_sfondo::ID, "La tua foto"),
+    // il cielo di adesso (il sole dove è davvero); non è nello screensaver
+    ("giorno", "Giorno e notte"),
 ];
 
 /// una voce del menu "Sfondo": un animale o un paesaggio
@@ -1029,6 +1031,10 @@ impl Core {
             ),
         ];
         v.push(self.js_foto());
+        // per le prove: Giorno e notte a un'altra ora (ASCII_ZOO_ORA=06:30 o "veloce")
+        if let Ok(ora) = std::env::var("ASCII_ZOO_ORA") {
+            v.push(format!("window.zooSetting && zooSetting('oraFinta', {})", serde_json::to_string(&ora).unwrap_or_default()));
+        }
         v.extend(self.js_schermo(schermo));
         // quello che vive nel programma e non nella pagina: torna dopo "Ricarica sfondo"
         v.push(self.musica.js_attuale());
