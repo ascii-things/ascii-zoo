@@ -4816,6 +4816,7 @@ h1 {
   // clic in pixel CSS relativi al canvas
   Zoo.prototype.poke = function (px, py) {
     var x = px / this.cell, y = py / this.cell, sp = this.species, self = this;
+    this.clic = (this.clic || 0) + 1; // per il log del programma
     if (!sp) return;
     // la specie decide da sola (i gatti: arriva un topo; i topi: il formaggio); s è lo stato
     // della sua scenografia, se ne ha una
@@ -5580,6 +5581,9 @@ h1 {
     zoo.poke(e.clientX - r.left, e.clientY - r.top);
     closePanel();
   });
+  // come sfondo niente menu del tasto destro: su Hyprland e sway (modo strato) i clic sul
+  // desktop arrivano proprio alla pagina, e WebKit mostrerebbe "Ricarica"
+  if (wallpaper) document.addEventListener('contextmenu', function (e) { e.preventDefault(); });
 
   /* Rotazione: ogni quanti secondi e quali animali (impostabili dal programma).
      Se l'animale mostrato viene tolto dalla rotazione si passa subito al prossimo. */

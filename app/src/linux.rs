@@ -8,6 +8,9 @@
 //!     dov'è l'area di lavoro. È il modo leggero: sotto XWayland GTK 3 non può prendere il
 //!     fotogramma di WebKit dalla GPU, lo copia in memoria e XWayland lo ricarica sulla GPU
 //!     (GNOME 51, scala 125%: ~0,8 core in più e non più di 20 fotogrammi al secondo);
+//!   - **strato**, su Hyprland, sway e gli altri compositori Wayland con wlr-layer-shell
+//!     (strato_linux.rs): una superficie nello strato più basso, come swaybg o hyprpaper, con
+//!     gtk-layer-shell se c'è. I clic arrivano direttamente alla pagina;
 //!   - **X11** (anche sotto Wayland, via XWayland: GDK_BACKEND=x11) negli altri casi: una
 //!     finestra di tipo "desktop", sotto tutte le finestre, in tutti gli spazi di lavoro,
 //!     fuori dalla barra delle applicazioni e trasparente ai clic. Anche su GNOME finché
@@ -49,6 +52,19 @@ use crate::stats::Stats;
 mod salvaschermo;
 #[path = "sogno_linux.rs"]
 mod sogno;
+#[path = "strato_linux.rs"]
+mod strato;
+
+/// come lo sfondo prende il posto dello sfondo del desktop (vedi l'inizio del file)
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Modo {
+    /// GNOME sotto Wayland: l'estensione prende la finestra
+    Estensione,
+    /// Hyprland, sway e gli altri con wlr-layer-shell (strato_linux.rs)
+    Strato,
+    /// una finestra X11 di tipo "desktop" (anche via XWayland)
+    X11,
+}
 
 /// `ascii-zoo --salvaschermo [--finestra] [--scena id]`: lo screensaver, lanciato dall'app
 pub fn salvaschermo(args: &[String]) {
@@ -216,7 +232,9 @@ fn versione_estensione(bus: &gio::DBusConnection) -> Option<u32> {
 /// riparte perché l'estensione non c'è più). Restituisce lo stato degli schermi.
 fn modo_wayland(bus: Option<&gio::DBusConnection>) -> Option<Vec<StatoSchermo>> {
     std::env::var_os("WAYLAND_DISPLAY")?;
-    if std::env::var("GDK_BACKEND").is_ok_and(|b| b != "wayland") || std::env::var("ASCII_ZOO_SFONDO").is_ok_and(|v| v == "x11") {
+    if std::env::var("GDK_BACKEND").is_ok_and(|b| b != "wayland")
+        || std::env::var("ASCII_ZOO_SFONDO").is_ok_and(|v| v == "x11" || v == "strato")
+    {
         return None;
     }
     let bus = bus?;
@@ -614,6 +632,17 @@ struct App {
     bloccato: bool,
     /// modo Wayland (vedi l'inizio del file)
     wayland: bool,
+    /// modo strato: Hyprland, sway… (strato_linux.rs)
+    strato: bool,
+    /// su Hyprland, sway… senza gtk-layer-shell: nessuna finestra (sarebbe una finestra
+    /// qualsiasi davanti alle altre), solo l'icona con l'avviso in cima al menu
+    senza_sfondo: bool,
+    /// modo strato: gli schermi secondo il compositor (nomi; su Hyprland barre e schermo intero)
+    uscite: Vec<strato::Uscita>,
+    /// modo strato su Hyprland: quante volte lo sfondo è ricomparso sopra un altro sfondo
+    /// (awww…) nell'ultimo minuto, e da quando si conta: due programmi che fanno lo stesso
+    /// non devono rincorrersi per sempre
+    ricomparse: (u32, Instant),
     /// modo Wayland: gli schermi come li vede GNOME Shell, dall'estensione
     shell: Vec<StatoSchermo>,
     /// modo Wayland: da quando si aspetta che l'estensione prenda le finestre
@@ -626,6 +655,63 @@ struct App {
 }
 
 impl App {
+    fn modo(&self) -> Modo {
+        if self.wayland {
+            Modo::Estensione
+        } else if self.strato {
+            Modo::Strato
+        } else {
+            Modo::X11
+        }
+    }
+
+    /// modo strato: rilegge gli schermi dal compositor; su Hyprland rimette lo sfondo sopra
+    /// gli altri programmi di sfondo che gli sono comparsi sopra (vedi coperti_da_altri_sfondi)
+    fn giro_strato(&mut self) {
+        if !self.strato {
+            return;
+        }
+        let uscite = strato::uscite().unwrap_or_default();
+        if uscite != self.uscite {
+            zoo_log!("sfondo: dal compositor {uscite:?}");
+            self.uscite = uscite;
+        }
+        let prova = std::env::var("ASCII_ZOO_RICOMPARI_TRA")
+            .ok()
+            .and_then(|v| v.parse::<u128>().ok())
+            .is_some_and(|sec| shared::ms_dall_avvio() >= sec * 1000 && self.ricomparse.0 == 0);
+        let coperti = if prova {
+            self.screens.iter().map(|s| s.id.split('@').next().unwrap_or_default().to_string()).collect()
+        } else if strato::hyprland() {
+            strato::coperti_da_altri_sfondi()
+        } else {
+            Vec::new()
+        };
+        if coperti.is_empty() {
+            return;
+        }
+        if self.ricomparse.1.elapsed() > Duration::from_secs(60) {
+            self.ricomparse = (0, Instant::now());
+        }
+        if self.ricomparse.0 >= 5 {
+            return;
+        }
+        for s in &self.screens {
+            if coperti.iter().any(|n| s.id.split('@').next() == Some(n.as_str())) {
+                self.ricomparse.0 += 1;
+                zoo_log!("sfondo: schermo {}: un altro sfondo è comparso sopra, ricompaio ({} nell'ultimo minuto)", s.id, self.ricomparse.0);
+                let gw = s.window.gtk_window();
+                gw.hide();
+                gw.show();
+            }
+        }
+    }
+
+    /// modo strato: l'uscita del compositor di uno schermo
+    fn uscita(&self, logico: &[i32; 4]) -> Option<&strato::Uscita> {
+        self.uscite.iter().find(|u| u.x == logico[0] && u.y == logico[1])
+    }
+
     fn js(&self, code: &str) {
         for s in &self.screens {
             let _ = s.webview.evaluate_script(code);
@@ -662,15 +748,17 @@ impl App {
             zoo_log!("schermo {}: finestra ridisegnata {:.1} volte al secondo", s.id, disegni as f64 / secondi);
             let (id, prima) = (s.id.clone(), s.fotogrammi_pagina.clone());
             let _ = s.webview.evaluate_script_with_callback(
-                "window.asciiZoo ? window.asciiZoo.frameNo : -1",
+                "window.asciiZoo ? window.asciiZoo.frameNo + ',' + (window.asciiZoo.clic || 0) : '-1,0'",
                 move |r| {
-                    let Ok(n) = r.trim().parse::<i64>() else { return };
+                    let r = r.trim().trim_matches('"');
+                    let (n, clic) = r.split_once(',').unwrap_or((r, "0"));
+                    let Ok(n) = n.parse::<i64>() else { return };
                     let ora = Instant::now();
                     let Ok(mut p) = prima.lock() else { return };
                     if let Some((n0, t0)) = p.replace((n, ora)) {
                         let dt = (ora - t0).as_secs_f64();
                         if n >= n0 && dt > 0.5 {
-                            zoo_log!("schermo {id}: la pagina ha fatto {:.1} fotogrammi al secondo", (n - n0) as f64 / dt);
+                            zoo_log!("schermo {id}: la pagina ha fatto {:.1} fotogrammi al secondo (clic ricevuti: {clic})", (n - n0) as f64 / dt);
                         }
                     }
                 },
@@ -761,10 +849,16 @@ impl App {
         }
         let display = gtk::gdk::Display::default();
         let nascosto_conta = cfg.pausa_schermo_intero || cfg.pausa_coperto;
+        // Hyprland: le app a schermo intero le dice lui
+        let interi: Vec<bool> = self
+            .screens
+            .iter()
+            .map(|s| cfg.pausa_schermo_intero && self.uscita(&s.logico).is_some_and(|u| u.intero))
+            .collect();
         // la sonda serve se lo sfondo coperto è l'unico motivo di pausa che resta, e allo
         // screensaver, per non partire sopra un'app a schermo intero
         let sonda = (nascosto_conta || cfg.salvaschermo_minuti > 0) && !batteria && !bloccato && !salvaschermo;
-        for s in &mut self.screens {
+        for (s, intero) in self.screens.iter_mut().zip(interi) {
             s.coperto = if sonda {
                 let (cx, cy) = s.centro_logico();
                 let refresh = display
@@ -778,12 +872,12 @@ impl App {
                 s.sonda.spegni();
                 false
             };
-            let coperto = s.coperto && nascosto_conta;
+            let coperto = (s.coperto && nascosto_conta) || intero;
             let pause = batteria || bloccato || salvaschermo || coperto;
             if pause != s.paused {
                 s.paused = pause;
                 zoo_log!(
-                    "schermo {}: {} (batteria {batteria}, bloccato {bloccato}, screensaver {salvaschermo}, coperto {coperto})",
+                    "schermo {}: {} (batteria {batteria}, bloccato {bloccato}, screensaver {salvaschermo}, coperto {coperto}, schermo intero {intero})",
                     s.id,
                     if pause { "in pausa" } else { "riparte" }
                 );
@@ -816,7 +910,12 @@ impl App {
         let Some(display) = gtk::gdk::Display::default() else { return };
         for s in &mut self.screens {
             // modo Wayland: GTK non sa l'area di lavoro, la dice l'estensione
-            let (g, w) = if self.wayland {
+            let riservato = self.uscite.iter().find(|u| u.x == s.logico[0] && u.y == s.logico[1]).and_then(|u| u.riservato);
+            let (g, w) = if let Some([alto, destra, basso, sinistra]) = riservato {
+                // Hyprland: lo spazio delle barre (MacShell, waybar…)
+                let [x, y, lw, lh] = s.logico;
+                ([x, y, lw, lh], [x + sinistra, y + alto, lw - sinistra - destra, lh - alto - basso])
+            } else if self.wayland {
                 let Some(st) = stato_di(&self.shell, &s.logico) else { continue };
                 (st.geo, st.lavoro)
             } else {
@@ -840,6 +939,12 @@ impl App {
     /// prende o lascia il nome sul bus secondo l'impostazione "Clic sul desktop"
     fn sync_clic(&mut self) {
         let voglio = self.core.cfg.clic_desktop;
+        // modo strato: i clic arrivano alla finestra stessa, se li prende
+        if self.strato {
+            for s in &self.screens {
+                trasparente_ai_clic(s.window.gtk_window(), !voglio);
+            }
+        }
         match (voglio, self.nome_clic.is_some(), self.bus.as_ref()) {
             (true, false, Some(bus)) => {
                 self.nome_clic = Some(gio::bus_own_name_on_connection(
@@ -909,8 +1014,8 @@ impl App {
     /// in fondo alla pila, anche sotto la finestra delle icone del desktop (che su
     /// GNOME è anche lei di tipo "desktop")
     fn tieni_sotto(&self) {
-        if self.wayland {
-            return; // ci pensa l'estensione
+        if self.wayland || self.strato {
+            return; // ci pensa l'estensione, o lo strato
         }
         for s in &self.screens {
             if let Some(w) = s.window.gtk_window().window() {
@@ -921,9 +1026,14 @@ impl App {
 
     /// se gli schermi sono cambiati (collegati, scollegati, risoluzione) rifà gli sfondi
     fn check_screens(&mut self, target: &EventLoopWindowTarget<Evento>, proxy: &EventLoopProxy<Evento>) {
-        // modo Wayland: i connettori dall'estensione, se no da mutter
+        if self.senza_sfondo {
+            return;
+        }
+        // modo Wayland: i connettori dall'estensione, se no da mutter; modo strato: dal compositor
         let mutter = if self.wayland && self.shell.iter().any(|st| st.connettore.is_empty()) {
             self.bus.as_ref().map(connettori_mutter).unwrap_or_default()
+        } else if self.strato {
+            self.uscite.iter().map(|u| ([u.x, u.y], u.nome.clone())).collect()
         } else {
             Vec::new()
         };
@@ -949,7 +1059,7 @@ impl App {
                 .into_iter()
                 .filter_map(|(pos, size, scala, sc)| {
                     let iniziale = self.core.script_iniziale(&sc.id);
-                    make_screen(target, proxy, pos, size, scala, sc.id, self.wayland, &iniziale)
+                    make_screen(target, proxy, pos, size, scala, sc.id, self.modo(), self.core.cfg.clic_desktop, &iniziale)
                 })
                 .collect();
             for s in &self.screens {
@@ -1015,31 +1125,42 @@ fn make_screen(
     size: PhysicalSize<u32>,
     scala: f64,
     id: String,
-    wayland: bool,
+    modo: Modo,
+    clic: bool,
     iniziale: &str,
 ) -> Option<Screen> {
     let logico = logico(pos, size, scala);
     // modo Wayland: il titolo dice all'estensione di GNOME che è lo sfondo e di quale
     // schermo; la misura è in pixel logici (sotto Wayland GTK non sa ancora la scala)
     let builder = WindowBuilder::new().with_decorations(false).with_resizable(false).with_visible(false);
-    let builder = if wayland {
-        let [x, y, w, h] = logico;
-        builder
+    let [x, y, w, h] = logico;
+    let builder = match modo {
+        Modo::Estensione => builder
             .with_title(format!("{TITOLO_WAYLAND}{x},{y},{w},{h}"))
-            .with_inner_size(tao::dpi::LogicalSize::new(w as f64, h as f64))
-    } else {
-        builder.with_title("ASCII Zoo").with_position(pos).with_inner_size(size)
+            .with_inner_size(tao::dpi::LogicalSize::new(w as f64, h as f64)),
+        // la misura la decide il compositor (attaccata ai quattro bordi)
+        Modo::Strato => builder.with_title("ASCII Zoo").with_inner_size(tao::dpi::LogicalSize::new(w as f64, h as f64)),
+        Modo::X11 => builder.with_title("ASCII Zoo").with_position(pos).with_inner_size(size),
     };
     let window = builder.build(target).ok()?;
     // va detto prima che la finestra compaia: il gestore delle finestre lo legge allora
     let gw = window.gtk_window();
-    gw.set_type_hint(gtk::gdk::WindowTypeHint::Desktop);
-    gw.set_skip_taskbar_hint(true);
-    gw.set_skip_pager_hint(true);
+    if modo == Modo::Strato {
+        let (cx, cy) = (x + w / 2, y + h / 2);
+        let monitor = gtk::gdk::Display::default().and_then(|d| d.monitor_at_point(cx, cy));
+        if !strato::prepara(gw, monitor.as_ref()) {
+            zoo_log!("sfondo: schermo {id}: gtk-layer-shell non ha preso la finestra");
+            return None;
+        }
+    } else {
+        gw.set_type_hint(gtk::gdk::WindowTypeHint::Desktop);
+        gw.set_skip_taskbar_hint(true);
+        gw.set_skip_pager_hint(true);
+        gw.set_keep_below(true);
+        gw.stick();
+    }
     gw.set_accept_focus(false);
     gw.set_focus_on_map(false);
-    gw.set_keep_below(true);
-    gw.stick();
     // la WebView copre tutta la finestra: GTK non deve ridipingere a ogni fotogramma lo
     // sfondo della finestra sotto di lei (in software, una superficie grande quanto lo
     // schermo: con la scala di GNOME al 125%, 3072×1728). Misurato con GNOME Shell 51 e
@@ -1072,9 +1193,10 @@ fn make_screen(
         .ok()?;
     window.set_visible(true);
     zoo_log!("avvio: schermo {id}: finestra e WebView pronte a {} ms dall'avvio", shared::ms_dall_avvio());
-    // trasparente ai clic: vanno alle icone del desktop o a quello che c'è sotto
-    gw.input_shape_combine_region(Some(&gtk::cairo::Region::create()));
-    if let Some(w) = gw.window().filter(|_| !wayland) {
+    // trasparente ai clic: vanno alle icone del desktop o a quello che c'è sotto. Nel modo
+    // strato sotto non c'è niente: i clic vanno alla pagina, se "Clic sul desktop" è acceso
+    trasparente_ai_clic(gw, modo != Modo::Strato || !clic);
+    if let Some(w) = gw.window().filter(|_| modo == Modo::X11) {
         w.lower();
     }
     Some(Screen {
@@ -1092,6 +1214,15 @@ fn make_screen(
         disegni,
         fotogrammi_pagina: Default::default(),
     })
+}
+
+/// la finestra lascia passare i clic (true) o li prende (false, solo nel modo strato)
+fn trasparente_ai_clic(gw: &gtk::ApplicationWindow, si: bool) {
+    if si {
+        gw.input_shape_combine_region(Some(&gtk::cairo::Region::create()));
+    } else {
+        gw.input_shape_combine_region(None);
+    }
 }
 
 /// Una sola copia per utente: un socket "astratto" (non è un file, sparisce da solo
@@ -1167,8 +1298,22 @@ pub fn run() {
     let bus = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE).ok();
     let shell = modo_wayland(bus.as_ref());
     let wayland = shell.is_some();
+    // Hyprland, sway…: lo strato, se gtk-layer-shell c'è (se il compositor non lo supporta
+    // lo si scopre quando GTK è partito, e si riparte su X11)
+    let strato_voluto = !wayland && strato::da_provare(gnome());
+    let strato = strato_voluto && strato::libreria();
+    // senza gtk-layer-shell, dove una finestra X11 non resta sotto le altre: nessuna finestra
+    let senza_sfondo = strato_voluto && !strato && strato::senza_x11();
+    if strato_voluto && !strato {
+        zoo_log!(
+            "sfondo: qui servirebbe gtk-layer-shell, che non c'è (pacchetto libgtk-layer-shell0 o gtk-layer-shell){}",
+            if senza_sfondo { ": nessuno sfondo, solo l'icona" } else { ": provo con X11" }
+        );
+        shared::avviso_in_cima("Per lo sfondo installa gtk-layer-shell e riapri ASCII Zoo");
+    }
     // su X11 solo perché l'estensione non risponde (non chiesto): la si aspetta
     let x11_in_attesa = !wayland
+        && !strato
         && std::env::var_os("WAYLAND_DISPLAY").is_some()
         && std::env::var_os("GDK_BACKEND").is_none()
         && std::env::var_os("ASCII_ZOO_SFONDO").is_none()
@@ -1176,11 +1321,20 @@ pub fn run() {
     if wayland {
         std::env::set_var("GDK_BACKEND", "wayland");
         zoo_log!("sfondo: Wayland, al posto dello sfondo lo mette l'estensione di GNOME");
+    } else if strato {
+        std::env::set_var("GDK_BACKEND", "wayland");
+        zoo_log!("sfondo: Wayland, nello strato più basso (wlr-layer-shell, {})", std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default());
+    } else if senza_sfondo {
+        // solo l'icona: GTK resta su Wayland
     } else if std::env::var_os("WAYLAND_DISPLAY").is_some() {
         let perche = if std::env::var("ASCII_ZOO_SFONDO").is_ok_and(|v| v == "x11") {
             "chiesto con ASCII_ZOO_SFONDO=x11"
         } else if std::env::var_os("GDK_BACKEND").is_some() {
             "chiesto con GDK_BACKEND"
+        } else if strato_voluto {
+            "manca gtk-layer-shell"
+        } else if !gnome() {
+            "il desktop accetta le finestre X11 di tipo \"desktop\""
         } else {
             "l'estensione di GNOME per lo sfondo non risponde"
         };
@@ -1196,6 +1350,10 @@ pub fn run() {
 
     let event_loop = EventLoopBuilder::<Evento>::with_user_event().build();
     let proxy = event_loop.create_proxy();
+    // GTK è partito: il compositor ha davvero wlr-layer-shell?
+    if strato && !strato::supportato() {
+        riparti_su_x11("il compositor non ha wlr-layer-shell");
+    }
 
     let menu_proxy = proxy.clone();
     MenuEvent::set_event_handler(Some(move |e: MenuEvent| {
@@ -1241,6 +1399,10 @@ pub fn run() {
         salva,
         bloccato: false,
         wayland,
+        strato,
+        senza_sfondo,
+        uscite: Vec::new(),
+        ricomparse: (0, Instant::now()),
         shell: shell.unwrap_or_default(),
         da_adottare: None,
         spenta_da: None,
@@ -1254,6 +1416,7 @@ pub fn run() {
 
     event_loop.run(move |event, target, control_flow| match event {
         Event::NewEvents(StartCause::Init) => {
+            app.giro_strato();
             app.check_screens(target, &proxy);
             if let Some(menu) = menu.take() {
                 // l'id dell'icona ("tray-icon tray app ascii-zoo") fa riconoscere il menu
@@ -1284,6 +1447,7 @@ pub fn run() {
             let coperto = app.screens.iter().any(|s| s.coperto);
             app.salva.giro(&app.core.cfg, app.bus.as_ref(), app.bloccato, coperto);
             if giro % GIRI_CONTROLLO == 0 {
+                app.giro_strato();
                 app.check_screens(target, &proxy);
                 app.check_power(); // ricontrolla anche le pause
                 app.check_margini();

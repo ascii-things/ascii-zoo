@@ -1354,6 +1354,15 @@ pub fn estensione_vecchia() {
     let _ = ESTENSIONE_VECCHIA.set(());
 }
 
+/// Linux: una riga grigia in cima al menu con qualcosa che manca per lo sfondo (es. su
+/// Hyprland senza gtk-layer-shell). Come ESTENSIONE_VECCHIA, si sceglie prima di Core::new.
+static AVVISO_IN_CIMA: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+#[cfg(target_os = "linux")]
+pub fn avviso_in_cima(testo: &str) {
+    let _ = AVVISO_IN_CIMA.set(testo.to_string());
+}
+
 /// il titolo del sottomenu "Sfondo" (vedi ESTENSIONE_VECCHIA)
 fn titolo_sfondo() -> &'static str {
     if ESTENSIONE_VECCHIA.get().is_some() {
@@ -1367,6 +1376,10 @@ fn build_menu(cfg: &Config, solo_windows: bool) -> (Menu, Menus) {
     let menu = Menu::new();
     if ESTENSIONE_VECCHIA.get().is_some() {
         let _ = menu.append(&MenuItem::new("Esci e rientra nella sessione per finire l'aggiornamento", false, None));
+        let _ = menu.append(&PredefinedMenuItem::separator());
+    }
+    if let Some(testo) = AVVISO_IN_CIMA.get() {
+        let _ = menu.append(&MenuItem::new(testo, false, None));
         let _ = menu.append(&PredefinedMenuItem::separator());
     }
 

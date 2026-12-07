@@ -31,6 +31,9 @@
 #      Wayland un programma non li vede). GNOME la carica dal prossimo accesso
 #   5. se trova una versione vecchia fatta come estensione di GNOME Shell (uuid ascii-zoo…@…),
 #      la spegne e la toglie, così non girano due sfondi insieme
+#   6. su Hyprland, sway e gli altri compositori Wayland che non sono GNOME o KDE installa
+#      gtk-layer-shell, se manca: con lei lo sfondo sta nello strato più basso, sotto le
+#      finestre (il programma la carica da sé; senza, lì non mostra nessuno sfondo)
 #
 # Tutto resta nella cartella dell'utente; con sudo si installano solo i pacchetti di sistema
 # e si toglie l'eventuale copia di sistema di una versione vecchia (schermata di accesso).
@@ -101,6 +104,12 @@ main() {
 
   # 5. solo ora che la versione nuova è al suo posto si toglie quella vecchia
   togli_vecchie "$DATA"
+
+  # 6. Hyprland, sway…: gtk-layer-shell
+  libreria_strato
+  if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then
+    avviso "Hyprland di solito non avvia i programmi di ~/.config/autostart. Per farlo partire all'accesso aggiungi a ~/.config/hypr/hyprland.conf la riga: exec-once = $BIN (con la configurazione in Lua, hyprland.lua: hl.on(\"hyprland.start\", function() hl.exec_cmd(\"$BIN\") end))"
+  fi
 
   # GNOME mostra le icone nella barra solo con l'estensione AppIndicator (su Ubuntu c'è di serie)
   if [[ "${XDG_CURRENT_DESKTOP:-}" == *GNOME* ]] && command -v gnome-extensions >/dev/null; then
@@ -193,6 +202,30 @@ librerie() {
   else
     avviso "Non riconosco il gestore di pacchetti: servono WebKitGTK 4.1, GTK 3, libayatana-appindicator3, libxdo e zenity. Provo comunque."
   fi
+}
+
+# Hyprland, sway, niri, river… (Wayland, ma non GNOME o KDE): lo sfondo è una superficie dello
+# strato più basso (wlr-layer-shell), come swaybg o hyprpaper, e serve gtk-layer-shell. Il
+# programma la carica da sé solo se c'è (su GNOME e KDE non serve): qui la si installa se manca.
+libreria_strato() {
+  [ -n "${WAYLAND_DISPLAY:-}" ] || return 0
+  case ":${XDG_CURRENT_DESKTOP:-}:" in *:GNOME:* | *:KDE:*) return 0 ;; esac
+  local ldc
+  ldc=$(command -v ldconfig || echo /sbin/ldconfig)
+  if "$ldc" -p 2>/dev/null | grep -q 'libgtk-layer-shell\.so\.0'; then
+    return 0
+  fi
+  say "Su ${XDG_CURRENT_DESKTOP:-questo desktop} lo sfondo vuole gtk-layer-shell: la installo (può chiedere la password)"
+  if command -v apt-get >/dev/null; then
+    sudo apt-get update -qq </dev/null
+    sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq libgtk-layer-shell0 </dev/null
+  elif command -v dnf >/dev/null; then
+    sudo dnf install -y -q gtk-layer-shell </dev/null
+  elif command -v pacman >/dev/null; then
+    sudo pacman -S --needed --noconfirm gtk-layer-shell </dev/null
+  else
+    false
+  fi || avviso "Non sono riuscito a installare gtk-layer-shell: installala tu (libgtk-layer-shell0 su Debian e Ubuntu, gtk-layer-shell su Arch e Fedora), poi riapri ASCII Zoo. Senza, qui non c'è sfondo."
 }
 
 # Compila dal sorgente: le librerie per compilarlo, il codice (questo clone o uno in ~/.cache),

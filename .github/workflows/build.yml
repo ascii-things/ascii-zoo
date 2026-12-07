@@ -806,6 +806,45 @@ jobs:
   # indirizzo dove non c'è niente) compila dal sorgente, cioè questo commit. Lo si esegue
   # per intero (pacchetti, compilazione, file nella cartella dell'utente) e poi si avvia il
   # programma su uno schermo virtuale, come prova.
+  # Hyprland, sway e gli altri compositori con wlr-layer-shell: lo sfondo nello strato più
+  # basso (app/src/strato_linux.rs), provato in sway senza schermo (pixman, niente GPU)
+  linux-sway:
+    needs: linux-binario
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: sway, gtk-layer-shell e quello che serve alla prova
+        run: |
+          echo "set man-db/auto-update false" | sudo debconf-communicate >/dev/null || true
+          sudo rm -f /var/lib/man-db/auto-update
+          sudo sed -i -E 's#https?://([a-z0-9.-]+\.)?(archive|security)\.ubuntu\.com/ubuntu/?#http://azure.archive.ubuntu.com/ubuntu/#g' \
+            /etc/apt/sources.list.d/*.sources /etc/apt/sources.list 2>/dev/null || true
+          sudo apt-get update -q -o Acquire::Retries=3
+          sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends -o Acquire::Retries=3 \
+            sway grim foot libgtk-layer-shell0 imagemagick gcc libc6-dev libwayland-dev libwayland-bin dbus-x11 \
+            libwebkit2gtk-4.1-0 libayatana-appindicator3-1 libxdo3 fonts-dejavu-core
+          sway --version
+      - uses: actions/download-artifact@v4
+        with:
+          name: ascii-zoo-linux-x86_64
+          path: dist
+      - name: Prova - sfondo sotto le finestre, clic sul desktop
+        run: |
+          tar -C dist -xzf dist/ascii-zoo-linux-x86_64.tar.gz
+          dbus-run-session -- bash .github/sway-test/run.sh dist/ascii-zoo-linux-x86_64/ascii-zoo prova-sway
+      - name: Prova - senza gtk-layer-shell nessuna finestra, solo l'icona
+        if: ${{ !cancelled() }}
+        run: |
+          sudo rm -f /usr/lib/*/libgtk-layer-shell.so*
+          SENZA_LIB=1 dbus-run-session -- bash .github/sway-test/run.sh dist/ascii-zoo-linux-x86_64/ascii-zoo prova-sway
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: prova-sway
+          path: prova-sway
+
   linux:
     runs-on: ubuntu-24.04
     steps:
