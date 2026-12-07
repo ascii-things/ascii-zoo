@@ -1439,6 +1439,11 @@ pub fn run() {
             if app.core.risposta_animale() {
                 app.push_schermi();
             }
+            // La tua foto: la pagina ha finito di prepararla
+            if let Some(js) = app.core.foto_pronta(app.screens.first().map(|s| &s.webview)) {
+                app.js(&js);
+                app.push_schermi();
+            }
             // il segnale dell'estensione accesa potrebbe essere arrivato prima che lo si
             // ascoltasse: si chiede comunque dopo 10 e dopo 30 secondi
             if giro == 20 || giro == 60 {
@@ -1496,6 +1501,7 @@ pub fn run() {
             }
             Esito::Schermi => app.push_schermi(),
             Esito::Foto => foto::scatta(app.screens.iter().map(|s| &s.webview)),
+            Esito::RiduciFoto => app.core.riduci_foto(app.screens.first().map(|s| &s.webview)),
             Esito::FermaRotazione => app.core.chiedi_animale(app.screens.iter().map(|s| (s.id.as_str(), &s.webview))),
             Esito::Ricarica => {
                 for s in &mut app.screens {

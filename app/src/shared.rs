@@ -41,7 +41,7 @@ pub const SPECIE: [(&str, &str); 14] = [
 
 /// i paesaggi di serie, dopo gli animali nella pagina: sfondi senza animali, gli stessi
 /// dello screensaver (dreams/), con gli stessi id. (id, nome nel menu)
-pub const PAESAGGI: [(&str, &str); 7] = [
+pub const PAESAGGI: [(&str, &str); 8] = [
     ("stelle", "Stelle"),
     ("pioggia", "Pioggia e lampi"),
     ("fuoco", "Falò"),
@@ -49,6 +49,8 @@ pub const PAESAGGI: [(&str, &str); 7] = [
     ("vita", "Gioco della vita"),
     ("mare", "Mare di notte"),
     ("inverno", "Inverno"),
+    // la foto scelta dall'utente, fatta di caratteri (foto_sfondo.rs); non è nello screensaver
+    (crate::foto_sfondo::ID, "La tua foto"),
 ];
 
 /// una voce del menu "Sfondo": un animale o un paesaggio
@@ -201,6 +203,7 @@ fn riempi_sfondo(m: &mut Menus, cfg: &Config, schermi: &[Schermo]) {
         }
     }
     let _ = m.sfondo_sub.append(&PredefinedMenuItem::separator());
+    let _ = m.sfondo_sub.append(&m.foto_scegli);
     let _ = m.sfondo_sub.append(&m.scene_cartella);
 }
 
@@ -375,6 +378,8 @@ pub struct Menus {
     sfondo_schermi: Vec<SfondoSchermo>,
     /// "Apri la cartella delle scene…" in fondo al menu "Sfondo"
     pub scene_cartella: MenuItem,
+    /// "Scegli la foto…" (La tua foto), sopra "Apri la cartella delle scene…"
+    pub foto_scegli: MenuItem,
     pub nota: MenuItem,
     pub conto: MenuItem,
     pub statistiche: CheckMenuItem,
@@ -441,6 +446,9 @@ pub enum Esito {
     Salvaschermo,
     /// salvare una foto di ogni schermo (vedi `foto::scatta`)
     Foto,
+    /// La tua foto: farla ridurre alla pagina del primo schermo (`Core::riduci_foto`); il
+    /// risultato lo prende `Core::foto_pronta`
+    RiduciFoto,
     /// "Rotazione > Spenta": chiedere alla pagina del primo schermo quale animale mostra
     /// (`Core::chiedi_animale`); la risposta la applica `Core::risposta_animale`
     FermaRotazione,
@@ -473,6 +481,14 @@ pub struct Core {
     controllo: crate::aggiornamenti::Controllo,
     /// la voce dell'aggiornamento è nel menu
     avviso_nel_menu: bool,
+    /// La tua foto: quella salvata, come data URL per le pagine
+    foto: Option<String>,
+    /// La tua foto: il file appena scelto (data URL), da mandare alla pagina perché lo riduca
+    foto_da_ridurre: Option<String>,
+    /// La tua foto: la pagina la sta riducendo
+    foto_in_arrivo: Option<crate::foto_sfondo::InArrivo>,
+    /// ASCII_ZOO_FOTO_PROVA (prove automatiche): la foto da prendere all'avvio, come scelta dal menu
+    foto_prova: Option<std::path::PathBuf>,
 }
 
 /// "Rotazione > Spenta": le risposte delle pagine (id dello schermo → sfondo mostrato, 1.. come
@@ -513,6 +529,10 @@ impl Core {
             menu: menu.clone(),
             controllo: Default::default(),
             avviso_nel_menu: false,
+            foto: crate::foto_sfondo::carica(),
+            foto_da_ridurre: None,
+            foto_in_arrivo: None,
+            foto_prova: std::env::var_os("ASCII_ZOO_FOTO_PROVA").map(Into::into),
         };
         core.mostra_aggiornamento();
         core.tema_pagina = core.tema_ora();
@@ -536,6 +556,82 @@ impl Core {
 
     pub fn js_tema(&self) -> String {
         format!("window.zooSetting && zooSetting('tema', '{}')", self.tema_pagina)
+    }
+
+    /// La tua foto per la pagina ('' = nessuna)
+    pub fn js_foto(&self) -> String {
+        let url = serde_json::to_string(self.foto.as_deref().unwrap_or("")).unwrap_or_else(|_| "''".into());
+        format!("window.zooSetting && zooSetting('foto', {url})")
+    }
+
+    /// La posizione di "La tua foto" nel menu "Sfondo" (come `animale`: 1.., 0 = rotazione)
+    fn posizione_foto() -> u32 {
+        specie().iter().position(|s| s.id == crate::foto_sfondo::ID).map_or(0, |i| i as u32 + 1)
+    }
+
+    /// "Scegli la foto…": la finestra per scegliere il file, poi la pagina la riduce
+    fn scegli_foto(&mut self) -> Esito {
+        let Some(p) = dialog::scegli_foto() else { return Esito::Niente };
+        self.prendi_foto(&p)
+    }
+
+    fn prendi_foto(&mut self, p: &std::path::Path) -> Esito {
+        match crate::foto_sfondo::leggi(p) {
+            Ok(url) => {
+                zoo_log!("la tua foto: {} ({} caratteri da ridurre)", p.display(), url.len());
+                self.foto_da_ridurre = Some(url);
+                Esito::RiduciFoto
+            }
+            Err(e) => {
+                zoo_log!("la tua foto: {}: {e}", p.display());
+                dialog::avviso("ASCII Zoo", &format!("La tua foto: {e}."));
+                Esito::Niente
+            }
+        }
+    }
+
+    /// Manda la foto scelta alla pagina del primo schermo, che la riduce (foto_sfondo.rs)
+    pub fn riduci_foto(&mut self, webview: Option<&wry::WebView>) {
+        let Some(url) = self.foto_da_ridurre.take() else { return };
+        let Some(wv) = webview else {
+            dialog::avviso("ASCII Zoo", "La tua foto: non c'è nessuno sfondo aperto che possa prepararla.");
+            return;
+        };
+        match crate::foto_sfondo::riduci(wv, &url) {
+            Ok(()) => self.foto_in_arrivo = Some(crate::foto_sfondo::InArrivo::nuova()),
+            Err(e) => zoo_log!("la tua foto: la pagina non la prende: {e}"),
+        }
+    }
+
+    /// A ogni giro: se la pagina ha finito di ridurre la foto la si salva e la si mette come
+    /// sfondo; restituisce lo script per tutte le pagine (poi va mandato anche js_schermo)
+    pub fn foto_pronta(&mut self, webview: Option<&wry::WebView>) -> Option<String> {
+        if let Some(p) = self.foto_prova.as_ref().filter(|_| webview.is_some() && ms_dall_avvio() > 5000).cloned() {
+            self.foto_prova = None;
+            if let Esito::RiduciFoto = self.prendi_foto(&p) {
+                self.riduci_foto(webview);
+            }
+            return None;
+        }
+        let esito = self.foto_in_arrivo.as_mut()?.giro(webview)?;
+        self.foto_in_arrivo = None;
+        let salvata = esito.and_then(|url| crate::foto_sfondo::salva(&url).map(|_| url));
+        match salvata {
+            Ok(url) => {
+                self.foto = Some(url);
+                // si vede subito: "La tua foto" diventa lo sfondo (di tutti gli schermi che non
+                // ne hanno uno loro)
+                self.cfg.animale = Self::posizione_foto();
+                self.segna_animale();
+                self.cfg.save();
+                Some(self.js_foto())
+            }
+            Err(e) => {
+                zoo_log!("la tua foto: {e}");
+                dialog::avviso("ASCII Zoo", &format!("La tua foto: {e}."));
+                None
+            }
+        }
     }
 
     /// Con "Come il sistema", da chiamare ogni pochi secondi: lo script per le pagine se il
@@ -897,6 +993,7 @@ impl Core {
                 self.cfg.koi_in_carica
             ),
         ];
+        v.push(self.js_foto());
         v.extend(self.js_schermo(schermo));
         // quello che vive nel programma e non nella pagina: torna dopo "Ricarica sfondo"
         v.push(self.musica.js_attuale());
@@ -943,6 +1040,9 @@ impl Core {
         if id == m.scene_cartella.id().0 {
             crate::scene::apri_cartella();
             return Esito::Niente;
+        }
+        if id == m.foto_scegli.id().0 {
+            return self.scegli_foto();
         }
         if id == m.aggiornamento.id().0 {
             crate::aggiornamenti::apri_pagina();
@@ -992,6 +1092,11 @@ impl Core {
             return Esito::Niente;
         }
         if let Some(i) = m.animali.iter().position(|x| x.id().0 == id) {
+            // "La tua foto" senza una foto: prima la si sceglie (poi diventa lo sfondo)
+            if i as u32 == Self::posizione_foto() && self.foto.is_none() {
+                self.segna_animale();
+                return self.scegli_foto();
+            }
             self.cfg.animale = i as u32;
             self.segna_animale();
             self.cfg.save();
@@ -1518,6 +1623,7 @@ fn build_menu(cfg: &Config, solo_windows: bool) -> (Menu, Menus) {
         sfondo_sub: sub,
         sfondo_schermi: Vec::new(),
         scene_cartella,
+        foto_scegli: MenuItem::new("Scegli la foto…", true, None),
         nota,
         conto,
         statistiche,

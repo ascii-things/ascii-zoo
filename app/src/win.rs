@@ -271,6 +271,7 @@ impl App {
             }
             Esito::Schermi => self.push_schermi(),
             Esito::Foto => foto::scatta(self.screens.iter().map(|s| &s.webview)),
+            Esito::RiduciFoto => self.core.riduci_foto(self.screens.first().map(|s| &s.webview)),
             Esito::FermaRotazione => self.core.chiedi_animale(self.screens.iter().map(|s| (s.id.as_str(), &s.webview))),
             Esito::Ricarica => {
                 for s in &mut self.screens {
@@ -297,6 +298,11 @@ impl App {
         self.leggi_menu();
         // "Rotazione > Spenta": la pagina ha detto quale animale mostra
         if self.core.risposta_animale() {
+            self.push_schermi();
+        }
+        // La tua foto: la pagina ha finito di prepararla
+        if let Some(js) = self.core.foto_pronta(self.screens.first().map(|s| &s.webview)) {
+            self.js(&js);
             self.push_schermi();
         }
         self.ticks = self.ticks.wrapping_add(1);

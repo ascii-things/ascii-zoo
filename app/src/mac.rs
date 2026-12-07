@@ -558,6 +558,11 @@ pub fn run() {
             if app.core.risposta_animale() {
                 app.push_schermi();
             }
+            // La tua foto: la pagina ha finito di prepararla
+            if let Some(js) = app.core.foto_pronta(app.screens.first().map(|s| &s.webview)) {
+                app.js(&js);
+                app.push_schermi();
+            }
             if giro % GIRI_CONTROLLO == 0 {
                 app.check_screens(target, &proxy);
                 app.check_power(); // ricontrolla anche le pause
@@ -578,6 +583,7 @@ pub fn run() {
             }
             Esito::Schermi => app.push_schermi(),
             Esito::Foto => foto::scatta(app.screens.iter().map(|s| &s.webview)),
+            Esito::RiduciFoto => app.core.riduci_foto(app.screens.first().map(|s| &s.webview)),
             Esito::FermaRotazione => app.core.chiedi_animale(app.screens.iter().map(|s| (s.id.as_str(), &s.webview))),
             Esito::Ricarica => {
                 for s in &mut app.screens {

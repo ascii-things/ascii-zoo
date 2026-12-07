@@ -104,7 +104,7 @@ fn scrivi_nuovo(cartella: &Path, nome: &str, dati: &[u8]) -> std::io::Result<Pat
 }
 
 /// base64 standard (quello dei data URL); None se c'è un carattere che non va
-fn base64(s: &str) -> Option<Vec<u8>> {
+pub(crate) fn base64(s: &str) -> Option<Vec<u8>> {
     let mut out = Vec::with_capacity(s.len() / 4 * 3);
     let (mut acc, mut bit) = (0u32, 0u32);
     for c in s.bytes() {

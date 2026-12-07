@@ -26,3 +26,39 @@ pub fn chiedi_nome(titolo: &str, domanda: &str, attuale: &str, max: usize) -> Op
     let testo = String::from_utf8_lossy(&out.stdout);
     Some(testo.trim_end_matches(['\n', '\r']).chars().take(max).collect())
 }
+
+/// "Scegli la foto…": la finestra per scegliere un'immagine (zenity o kdialog); None se si
+/// annulla o se non c'è nessuno dei due programmi
+pub fn scegli_foto() -> Option<std::path::PathBuf> {
+    let zenity = Command::new("zenity")
+        .args([
+            "--file-selection",
+            "--title",
+            "Scegli la foto per lo sfondo",
+            "--file-filter",
+            "Immagini | *.jpg *.jpeg *.png *.webp *.gif *.bmp *.avif *.JPG *.JPEG *.PNG *.WEBP",
+            "--file-filter",
+            "Tutti i file | *",
+        ])
+        .output();
+    let out = match zenity {
+        Ok(o) => o,
+        Err(_) => Command::new("kdialog")
+            .args(["--title", "Scegli la foto per lo sfondo", "--getopenfilename", "~", "image/jpeg image/png image/webp image/gif image/bmp"])
+            .output()
+            .ok()?,
+    };
+    if !out.status.success() {
+        return None;
+    }
+    let p = String::from_utf8_lossy(&out.stdout).trim_end_matches(['\n', '\r']).to_string();
+    (!p.is_empty()).then(|| p.into())
+}
+
+/// un messaggio con OK (zenity o kdialog)
+pub fn avviso(titolo: &str, testo: &str) {
+    let zenity = Command::new("zenity").args(["--warning", "--title", titolo, "--text", &markup(testo)]).status();
+    if zenity.is_err() {
+        let _ = Command::new("kdialog").args(["--title", titolo, "--sorry", testo]).status();
+    }
+}

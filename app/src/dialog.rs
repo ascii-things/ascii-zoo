@@ -140,3 +140,65 @@ pub fn chiedi_nome(titolo: &str, domanda: &str, attuale: &str, max: usize) -> Op
         RISPOSTA.with(|r| r.borrow_mut().take())
     }
 }
+
+/// "Scegli la foto…": la finestra di Windows per aprire un file; None se si annulla. La
+/// finestra appartiene a una finestrella invisibile "sempre in primo piano", così non
+/// finisce dietro alle altre (l'app vive solo nell'area di notifica).
+pub fn scegli_foto() -> Option<std::path::PathBuf> {
+    use windows::core::PWSTR;
+    use windows::Win32::UI::Controls::Dialogs::{
+        GetOpenFileNameW, OFN_EXPLORER, OFN_FILEMUSTEXIST, OFN_NOCHANGEDIR, OFN_PATHMUSTEXIST, OPENFILENAMEW,
+    };
+    let filtro: Vec<u16> = "Immagini (JPEG, PNG, WebP, GIF, BMP)\0*.jpg;*.jpeg;*.png;*.webp;*.gif;*.bmp\0Tutti i file\0*.*\0\0"
+        .encode_utf16()
+        .collect();
+    let titolo = HSTRING::from("Scegli la foto per lo sfondo");
+    let mut buf = vec![0u16; 32768];
+    unsafe {
+        let hinst = GetModuleHandleW(None).ok()?;
+        let padrona = CreateWindowExW(
+            WS_EX_TOPMOST | WS_EX_TOOLWINDOW,
+            w!("STATIC"),
+            w!(""),
+            WS_POPUP,
+            0,
+            0,
+            0,
+            0,
+            None,
+            None,
+            Some(hinst.into()),
+            None,
+        )
+        .ok();
+        if let Some(p) = padrona {
+            let _ = SetForegroundWindow(p);
+        }
+        let mut ofn = OPENFILENAMEW {
+            lStructSize: std::mem::size_of::<OPENFILENAMEW>() as u32,
+            hwndOwner: padrona.unwrap_or_default(),
+            lpstrFilter: PCWSTR(filtro.as_ptr()),
+            lpstrFile: PWSTR(buf.as_mut_ptr()),
+            nMaxFile: buf.len() as u32,
+            lpstrTitle: PCWSTR(titolo.as_ptr()),
+            Flags: OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR | OFN_EXPLORER,
+            ..Default::default()
+        };
+        let scelto = GetOpenFileNameW(&mut ofn).as_bool();
+        if let Some(p) = padrona {
+            let _ = DestroyWindow(p);
+        }
+        if !scelto {
+            return None;
+        }
+    }
+    let n = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+    (n > 0).then(|| std::path::PathBuf::from(String::from_utf16_lossy(&buf[..n])))
+}
+
+/// un messaggio con OK, davanti alle altre finestre
+pub fn avviso(titolo: &str, testo: &str) {
+    unsafe {
+        let _ = MessageBoxW(None, &HSTRING::from(testo), &HSTRING::from(titolo), MB_OK | MB_ICONWARNING | MB_SETFOREGROUND | MB_TOPMOST);
+    }
+}

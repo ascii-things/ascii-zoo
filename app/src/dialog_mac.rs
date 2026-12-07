@@ -27,3 +27,32 @@ pub fn chiedi_nome(titolo: &str, domanda: &str, attuale: &str, max: usize) -> Op
     let testo = String::from_utf8_lossy(&out.stdout);
     Some(testo.trim_end_matches(['\n', '\r']).chars().take(max).collect())
 }
+
+const SCEGLI: &str = r#"on run argv
+  set f to choose file with prompt (item 1 of argv) of type {"public.image"}
+  return POSIX path of f
+end run"#;
+
+/// "Scegli la foto…": la finestra di sistema per scegliere un'immagine; None se si annulla
+pub fn scegli_foto() -> Option<std::path::PathBuf> {
+    let out = Command::new("/usr/bin/osascript")
+        .arg("-e")
+        .arg(SCEGLI)
+        .arg("Scegli la foto per lo sfondo di ASCII Zoo")
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let p = String::from_utf8_lossy(&out.stdout).trim_end_matches(['\n', '\r']).to_string();
+    (!p.is_empty()).then(|| p.into())
+}
+
+const AVVISO: &str = r#"on run argv
+  display alert (item 1 of argv) message (item 2 of argv) as warning buttons {"OK"} default button "OK"
+end run"#;
+
+/// un messaggio con OK
+pub fn avviso(titolo: &str, testo: &str) {
+    let _ = Command::new("/usr/bin/osascript").arg("-e").arg(AVVISO).arg(titolo).arg(testo).status();
+}
