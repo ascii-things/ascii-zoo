@@ -44,7 +44,7 @@ Ogni animale è una forma calcolata cella per cella: ogni cella accesa diventa u
 
 ## I paesaggi
 
-Oltre agli animali, sette paesaggi senza animali, le sette scene dello screensaver anche come sfondo, più **La tua foto** e **Giorno e notte** (questi due solo come sfondo). Nel menu del programma **Sfondo** ha due sottomenu, **Animali** e **Paesaggi**, e in **In rotazione** si sceglie quali animali e quali paesaggi far girare.
+Oltre agli animali, sette paesaggi senza animali, le sette scene dello screensaver anche come sfondo, più **La tua foto**, **Giorno e notte** e **Città di notte** (questi tre solo come sfondo). Nel menu del programma **Sfondo** ha due sottomenu, **Animali** e **Paesaggi**, e in **In rotazione** si sceglie quali animali e quali paesaggi far girare.
 
 <p align="center">
   <img src="docs/landscapes.png" alt="I sei paesaggi con l'orologio: stelle, pioggia e lampi, falò, aurora sulle montagne, gioco della vita, mare di notte con la luna" width="100%">
@@ -60,6 +60,7 @@ Oltre agli animali, sette paesaggi senza animali, le sette scene dello screensav
 | **Mare di notte** | la luna con i crateri, le nuvole, il riflesso che tremola sulle onde e una barchetta a vela che attraversa |
 | **Inverno** | una notte con la neve: nevica a tre profondità con il vento che va e viene, sugli abeti e su una baita con la finestra accesa e il fumo dal camino; un clic è una folata, e vicino a terra la neve si alza in uno sbuffo |
 | **Giorno e notte** | il cielo di adesso: il sole sta dove è davvero a quest'ora, con il suo arco della giornata puntinato; di notte le stelle e la luna con la sua fase, poi l'ora blu, l'alba a sinistra, il giorno azzurro con le nuvole, il tramonto a destra, sopra le colline. Il posto sulla Terra lo ricava dal fuso orario del PC (per le città più grandi le loro coordinate, se no in modo approssimato), senza internet: alba e tramonto tornano con quelli veri entro pochi minuti. Nel browser `index.html?ora=06:30` lo mostra a un'altra ora, `?ora=veloce` fa passare un giorno intero in due minuti |
+| **Città di notte** | palazzi davanti e dietro, una strada con le auto (fari bianchi verso destra, luci rosse verso sinistra) e i lampioni. Le finestre si accendono e si spengono seguendo l'ora vera: tante la sera, poche a notte fonda, gli uffici di giorno; ogni tanto qualcuno entra in una stanza o guarda la TV, e sulle torri lampeggia la luce rossa. Il cielo è quello di **Giorno e notte** (stelle e luna di notte, il rosso del tramonto, l'azzurro di giorno). Un clic in cielo è un fuoco d'artificio, sui palazzi accende le finestre lì intorno. Anche qui `index.html?ora=21:00` |
 | **La tua foto** | una tua foto fatta di caratteri: ogni cella prende il colore del suo pezzo di foto, tra 16 colori scelti dalla foto stessa, e un carattere più pieno dove la foto è più chiara (nel tema chiaro il contrario, inchiostro sulla carta); ogni tanto una luce passa in diagonale. Sotto l'orologio la foto si scurisce, così l'ora si legge |
 
 Sono scritti come le [scene tue](#scene-tue): anche loro si trovano come file in `di-serie` e si possono copiare e cambiare.

@@ -41,7 +41,7 @@ pub const SPECIE: [(&str, &str); 14] = [
 
 /// i paesaggi di serie, dopo gli animali nella pagina: sfondi senza animali, gli stessi
 /// dello screensaver (dreams/), con gli stessi id. (id, nome nel menu)
-pub const PAESAGGI: [(&str, &str); 9] = [
+pub const PAESAGGI: [(&str, &str); 10] = [
     ("stelle", "Stelle"),
     ("pioggia", "Pioggia e lampi"),
     ("fuoco", "Falò"),
@@ -53,6 +53,8 @@ pub const PAESAGGI: [(&str, &str); 9] = [
     (crate::foto_sfondo::ID, "La tua foto"),
     // il cielo di adesso (il sole dove è davvero); non è nello screensaver
     ("giorno", "Giorno e notte"),
+    // palazzi con le finestre che si accendono e si spengono con l'ora vera; non è nello screensaver
+    ("citta", "Città di notte"),
 ];
 
 /// una voce del menu "Sfondo": un animale o un paesaggio

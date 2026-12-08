@@ -91,8 +91,8 @@ jobs:
           Get-Content scene-win.log | Select-String 'scena|avvio|aggiornamenti|desktop'
           $file = @(Get-ChildItem (Join-Path $dir 'di-serie') -Filter *.js)
           "di-serie: $($file.Count) file: $($file.Name -join ', ')"
-          # 14 animali e 9 paesaggi (con La tua foto e Giorno e notte)
-          if ($file.Count -ne 23) { Write-Error "in di-serie ci sono $($file.Count) file invece di 23"; exit 1 }
+          # 14 animali e 10 paesaggi (con La tua foto, Giorno e notte e Città di notte)
+          if ($file.Count -ne 24) { Write-Error "in di-serie ci sono $($file.Count) file invece di 24"; exit 1 }
           if (-not (Select-String -Path scene-win.log -Pattern 'scena lucciole: "Lucciole"' -Quiet)) { Write-Error "lucciole.js non letta"; exit 1 }
           if (-not (Select-String -Path scene-win.log -Pattern 'mostra lucciole, tema chiaro' -Quiet)) { Write-Error "a pagina caricata non ci sono già lucciole e tema chiaro (script iniziale)"; exit 1 }
           if (-not (Select-String -Path scene-win.log -SimpleMatch -Pattern 'nel menu la versione 99.0.0 (Ok(()))' -Quiet)) { Write-Error "la voce dell'aggiornamento non è nel menu"; exit 1 }
@@ -457,10 +457,10 @@ jobs:
           kill "$pid"
 
       # scene tue: con la cartella delle scene l'app scrive un file per ogni animale di serie in
-      # scene/di-serie (14 animali e 9 paesaggi), e lucciole.js è la voce 24 del menu Sfondo (dopo
-      # "A rotazione", i 14 animali e i 9 paesaggi): nella foto l'erba con le lucciole. Il
+      # scene/di-serie (14 animali e 10 paesaggi), e lucciole.js è la voce 25 del menu Sfondo (dopo
+      # "A rotazione", i 14 animali e i 10 paesaggi): nella foto l'erba con le lucciole. Il
       # config.json è scritto come una versione fino alla 0.8 (9 animali e 6 paesaggi, posizione
-      # 16, senza animali_di_serie): l'app lo sposta da sola alla 24, così si prova anche la migrazione
+      # 16, senza animali_di_serie): l'app lo sposta da sola alla 25, così si prova anche la migrazione
       - name: Prova - scene tue
         continue-on-error: ${{ startsWith(github.ref, 'refs/tags/') }}
         run: |
@@ -479,10 +479,10 @@ jobs:
           grep "scena" scene-macos.log || true
           ls "$dir/scene/di-serie"
           n=$(ls "$dir/scene/di-serie"/*.js | wc -l | tr -d ' ')
-          [ "$n" = 23 ] || { echo "::error::in di-serie ci sono $n file invece di 23"; exit 1; }
+          [ "$n" = 24 ] || { echo "::error::in di-serie ci sono $n file invece di 24"; exit 1; }
           grep -q 'scena lucciole: "Lucciole"' scene-macos.log || { echo "::error::lucciole.js non letta"; exit 1; }
           # a pagina caricata le lucciole ci sono già: lo script iniziale (ZOO_INIZIO) funziona anche
-          # in WKWebView, e la posizione 16 della 0.8 è diventata la 24
+          # in WKWebView, e la posizione 16 della 0.8 è diventata la 25
           grep "avvio:" scene-macos.log || true
           grep -q "mostra lucciole" scene-macos.log || { echo "::error::a pagina caricata non mostra le lucciole (script iniziale o migrazione)"; exit 1; }
           grep "aggiornamenti" scene-macos.log || true
