@@ -52,7 +52,8 @@ pub fn fondo_impostazioni(scuro: bool) -> (u8, u8, u8, u8) {
 }
 
 /// ASCII_ZOO_IMPOSTAZIONI_PROVA=tema (prove automatiche): la finestra si apre all'avvio e la
-/// pagina fa da sola un cambio con un clic sui suoi controlli (vedi provaCI in impostazioni.html)
+/// pagina fa da sola un cambio con un clic sui suoi controlli (vedi provaCI in impostazioni.html):
+/// "tema", "cielo", oppure un elenco JSON di messaggi da mandare come se li mandasse la pagina
 pub fn prova_impostazioni() -> Option<String> {
     std::env::var("ASCII_ZOO_IMPOSTAZIONI_PROVA").ok().filter(|v| !v.is_empty())
 }

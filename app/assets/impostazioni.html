@@ -762,6 +762,13 @@ textarea { width: 100%; min-height: 64px; resize: vertical; }
      che farebbe una persona, con un clic vero sui controlli. "tema": Aspetto > Tema > Chiaro */
   var provata = false;
   function provaCI(cosa) {
+    // un elenco di messaggi ('[{"chiave": …, "valore": …}, …]'): si mandano uno ogni mezzo secondo
+    if (cosa.charAt(0) === '[') {
+      var lista = [];
+      try { lista = JSON.parse(cosa); } catch (e) { manda({ azione: 'log', testo: 'prova: elenco non valido' }); }
+      lista.forEach(function (m, i) { setTimeout(function () { manda(m); }, 500 * i); });
+      return;
+    }
     if (cosa === 'cielo') {
       // Sfondo > Giorno e notte: Tokyo, poi il cielo alle 07:30
       sezione = 'sfondo'; disegna();
