@@ -7,7 +7,11 @@
 //! - Windows: una notifica di Windows (toast). Un programma senza installer la può mandare
 //!   se il suo AppUserModelID è registrato in HKCU\Software\Classes\AppUserModelId (nome e
 //!   icona che Windows mostra); cliccandola Windows apre il link (`activationType="protocol"`).
-//!   Mostrata = Show riuscito con le notifiche accese per ASCII Zoo, e nessun Failed dopo.
+//!   Mostrata = Show riuscito con le notifiche accese per ASCII Zoo, nessun Failed dopo, e
+//!   non finita subito nel centro notifiche senza comparire (Non disturbare: Windows 11 lo
+//!   accende anche da solo, es. nella prima ora dopo un aggiornamento). Con un'app a schermo
+//!   intero, una presentazione o il PC bloccato si aspetta. Ogni notifica nuova prende il
+//!   posto della precedente nel centro notifiche (stesso Tag e Group).
 //! - macOS: `display notification` di AppleScript (osascript, incluso in macOS). Mostrata =
 //!   osascript finito bene (di più macOS non dice).
 //! - Linux: org.freedesktop.Notifications sul bus di sessione (GNOME, KDE, e su Hyprland o sway
@@ -27,6 +31,10 @@ pub enum Errore {
     Spente(String),
     /// il sistema non era pronto, o ha detto di no: si riprova
     Riprova(String),
+    /// il sistema adesso non mostra notifiche (Windows: un'app a schermo intero, una
+    /// presentazione, il PC bloccato): si riprova tra un minuto, senza contare il tentativo
+    #[cfg_attr(not(windows), allow(dead_code))]
+    Dopo(String),
 }
 
 /// com'è andata: arriva su un canale, anche più tardi (Linux risponde dopo; su Windows dopo
@@ -40,6 +48,9 @@ const DOPO_L_AVVIO: Duration = Duration::from_secs(30);
 const ASCOLTA: Duration = Duration::from_secs(20);
 /// quante volte si prova, in un avvio (all'inizio ogni 30 secondi, poi più di rado)
 const TENTATIVI: u32 = 20;
+
+/// con Errore::Dopo
+const DOPO: Duration = Duration::from_secs(60);
 
 /// tra un tentativo non riuscito e il prossimo: 30 s, 1 min, 2 min, poi ogni 5 minuti
 fn attesa(tentativi: u32) -> Duration {
@@ -136,6 +147,10 @@ impl Avviso {
                     self.tentativi = 0;
                     self.non_prima = None;
                 }
+                Err(Errore::Dopo(e)) => {
+                    zoo_log!("notifica: versione {v} non ancora, {e}: si riprova tra {} s", DOPO.as_secs());
+                    self.non_prima = Some(Instant::now() + DOPO);
+                }
                 Err(Errore::Spente(e)) => {
                     zoo_log!("notifica: versione {v} non mostrata, {e}: non si riprova");
                     self.fatta = Some(v.clone());
@@ -165,10 +180,17 @@ mod sistema {
     use windows::core::HSTRING;
     use windows::Data::Xml::Dom::XmlDocument;
     use windows::Foundation::TypedEventHandler;
+    use windows::Win32::UI::Shell::{
+        SHQueryUserNotificationState, QUNS_APP, QUNS_BUSY, QUNS_NOT_PRESENT, QUNS_PRESENTATION_MODE, QUNS_QUIET_TIME,
+        QUNS_RUNNING_D3D_FULL_SCREEN,
+    };
     use windows::UI::Notifications::{
         NotificationSetting, ToastDismissalReason, ToastDismissedEventArgs, ToastFailedEventArgs, ToastNotification,
         ToastNotificationManager,
     };
+
+    /// sparita da sola prima di così: non è mai comparsa (il fumetto resta almeno 5 secondi)
+    const SUBITO: std::time::Duration = std::time::Duration::from_millis(3000);
 
     /// l'AppUserModelID con cui Windows riconosce le notifiche di ASCII Zoo
     const AUMID: &str = "AsciiZoo.AsciiZoo";
@@ -210,6 +232,21 @@ mod sistema {
             use windows::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED};
             let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
         }
+        // Windows adesso non farebbe comparire niente: si aspetta
+        let stato = unsafe { SHQueryUserNotificationState() };
+        zoo_log!("notifica: stato di Windows {:?}", stato.as_ref().map(|s| s.0));
+        if let Ok(s) = stato {
+            let perche = match s {
+                QUNS_NOT_PRESENT => Some("PC bloccato o salvaschermo"),
+                QUNS_BUSY | QUNS_RUNNING_D3D_FULL_SCREEN | QUNS_APP => Some("un'app a schermo intero"),
+                QUNS_PRESENTATION_MODE => Some("modalità presentazione"),
+                QUNS_QUIET_TIME => Some("ora tranquilla di Windows"),
+                _ => None,
+            };
+            if let Some(p) = perche {
+                return Err(Errore::Dopo(p.into()));
+            }
+        }
         registra().map_err(|e| Errore::Riprova(format!("registro: {e}")))?;
         let avvisi = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(AUMID)).map_err(riprova)?;
         // spente nelle impostazioni di Windows: Show riuscirebbe, ma non si vedrebbe niente
@@ -236,6 +273,9 @@ mod sistema {
         );
         doc.LoadXml(&HSTRING::from(contenuto)).map_err(riprova)?;
         let toast = ToastNotification::CreateToastNotification(&doc).map_err(riprova)?;
+        // al posto di quella di prima, se c'è ancora nel centro notifiche
+        let _ = toast.SetTag(&HSTRING::from("versione"));
+        let _ = toast.SetGroup(&HSTRING::from("aggiornamenti"));
         // Windows non è riuscito a mostrarla (dopo Show): si riprova
         let tx = esito.clone();
         let _ = toast.Failed(&TypedEventHandler::<ToastNotification, ToastFailedEventArgs>::new(move |_, a| {
@@ -243,15 +283,25 @@ mod sistema {
             let _ = tx.send(Err(Errore::Riprova(format!("Windows non l'ha mostrata {codice}"))));
             Ok(())
         }));
-        // nel log: come se ne è andata (scaduta = si è vista ed è nel centro notifiche)
-        let _ = toast.Dismissed(&TypedEventHandler::<ToastNotification, ToastDismissedEventArgs>::new(|_, a| {
+        // Come se ne è andata. Sparita da sola subito: Windows l'ha messa nel centro notifiche
+        // senza farla comparire (Non disturbare), e si riprova
+        let tx = esito.clone();
+        let partita = std::time::Instant::now();
+        let _ = toast.Dismissed(&TypedEventHandler::<ToastNotification, ToastDismissedEventArgs>::new(move |_, a| {
             if let Some(r) = a.as_ref().and_then(|a| a.Reason().ok()) {
-                let come = match r {
-                    ToastDismissalReason::UserCanceled => "chiusa con un clic",
-                    ToastDismissalReason::TimedOut => "sparita da sola, resta nel centro notifiche",
-                    _ => "tolta",
-                };
-                zoo_log!("notifica: {come}");
+                let ms = partita.elapsed().as_millis();
+                if r == ToastDismissalReason::TimedOut && partita.elapsed() < SUBITO {
+                    let _ = tx.send(Err(Errore::Riprova(format!(
+                        "dopo {ms} ms era già nel centro notifiche, senza comparire (Non disturbare?)"
+                    ))));
+                } else {
+                    let come = match r {
+                        ToastDismissalReason::UserCanceled => "chiusa con un clic",
+                        ToastDismissalReason::TimedOut => "sparita da sola, resta nel centro notifiche",
+                        _ => "tolta",
+                    };
+                    zoo_log!("notifica: {come}, dopo {ms} ms");
+                }
             }
             Ok(())
         }));

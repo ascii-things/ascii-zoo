@@ -2,7 +2,9 @@
 # programma vero (notifica.rs): una versione finta (ASCII_ZOO_AGGIORNAMENTI_FINTA) e subito,
 # senza i 30 secondi dopo l'avvio (ASCII_ZOO_AGGIORNAMENTI_SUBITO).
 # 1. con la notifica accesa: nel log "mostrata" (Show riuscito, notifiche accese per ASCII Zoo,
-#    nessun Failed), e una foto dello schermo con la notifica;
+#    nessun Failed), e una foto dello schermo con la notifica. Se Windows la mette subito nel
+#    centro notifiche senza farla comparire (sul runner c'è Non disturbare), il programma se ne
+#    accorge e riprova dopo 30 secondi: la nuova prende il posto della vecchia (una sola nel centro);
 # 2. riavviato: di nuovo (una a ogni avvio);
 # 3. con "Avvisa anche con una notifica a ogni accensione" spenta: nessun tentativo.
 # Foto e log in $Out (nell'artifact della prova del menu).
@@ -37,7 +39,7 @@ $env:ASCII_ZOO_AGGIORNAMENTI_FINTA = '9.9.9'
 $env:ASCII_ZOO_AGGIORNAMENTI_SUBITO = '1'
 
 # un avvio: config, qualche secondo, foto; restituisce le righe del log
-function Giro([string]$nome, [string]$config) {
+function Giro([string]$nome, [string]$config, [int]$secondi = 12) {
     $config | Set-Content $cfgPath
     $log = Join-Path $Out "$nome.log"
     $app = Start-Process -FilePath $Exe -PassThru -RedirectStandardError $log -RedirectStandardOutput (Join-Path $Out "$nome-stdout.txt")
@@ -45,6 +47,7 @@ function Giro([string]$nome, [string]$config) {
     Foto "$nome-5s"
     Start-Sleep -Seconds 7
     Foto "$nome-12s"
+    if ($secondi -gt 12) { Start-Sleep -Seconds ($secondi - 12); Foto "$nome-${secondi}s" }
     if (-not $app.HasExited) { Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue }
     Start-Sleep -Milliseconds 800
     $righe = @(Get-Content $log)
@@ -62,12 +65,24 @@ function NelCentro {
 
 $base = '"pausa_batteria": false, "pausa_schermo_intero": false, "pausa_coperto": false'
 
-$r = Giro '1-accesa' "{$base, `"notifica_aggiornamenti`": true}"
-Esito (@($r | Where-Object { $_ -match 'notifica: versione 9\.9\.9 mostrata' }).Count -eq 1) "1: notifica mostrata"
-Write-Host "nel centro notifiche: $(NelCentro)"
+function Conta($righe, [string]$re) { @($righe | Where-Object { $_ -match $re }).Count }
+
+$r = Giro '1-accesa' "{$base, `"notifica_aggiornamenti`": true}" 45
+$nascoste = Conta $r 'senza comparire'
+if ($nascoste -gt 0) {
+    Write-Host "Windows l'ha messa nel centro notifiche senza farla comparire ($nascoste volte): Non disturbare"
+    Esito ((Conta $r 'tentativo 2') -ge 1) "1: non comparsa, il programma ha riprovato"
+    $n = NelCentro
+    Write-Host "nel centro notifiche: $n"
+    Esito ($n -eq '1') "1: nel centro notifiche una sola, non una per tentativo ($n)"
+} else {
+    Esito ((Conta $r 'notifica: versione 9\.9\.9 mostrata') -eq 1) "1: notifica mostrata"
+    Write-Host "nel centro notifiche: $(NelCentro)"
+}
 
 $r = Giro '2-riavvio' "{$base, `"notifica_aggiornamenti`": true}"
-Esito (@($r | Where-Object { $_ -match 'notifica: versione 9\.9\.9 mostrata' }).Count -eq 1) "2: riavviato, di nuovo mostrata"
+Esito ((Conta $r 'notifica: versione 9\.9\.9, tentativo 1') -eq 1) "2: riavviato, di nuovo un tentativo"
+Esito ((Conta $r 'notifica: versione 9\.9\.9 mostrata') -eq 1) "2: riavviato, di nuovo mostrata (o nel centro notifiche)"
 Write-Host "nel centro notifiche: $(NelCentro)"
 
 $r = Giro '3-spenta' "{$base, `"notifica_aggiornamenti`": false}"
