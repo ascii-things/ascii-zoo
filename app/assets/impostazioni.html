@@ -489,6 +489,8 @@ textarea { width: 100%; min-height: 64px; resize: vertical; }
     ['Buenos Aires', -34.60, -58.38]
   ];
   var coordinateAperte = false;
+  // l'anteprima del cielo: i minuti mostrati (null = adesso), anche quando si cambia sezione
+  var anteprimaMin = null, anteprimaQuando = 0;
   function cartaCielo() {
     var scelte = [[null, 'Dal fuso orario del PC'], ['mano', 'Coordinate scritte a mano…']].concat(CITTA.map(function (c) { return [c[0], c[0]]; }));
     var lat = el('input', { type: 'text', inputmode: 'decimal', placeholder: 'latitudine, es. 45.46', 'aria-label': 'Latitudine', size: '16' });
@@ -522,18 +524,34 @@ textarea { width: 100%; min-height: 64px; resize: vertical; }
     // l'anteprima: il cielo a un'altra ora, finché la finestra è aperta
     var cursore = el('input', { type: 'range', min: '0', max: '1425', step: '15', 'aria-label': 'Ora dell\'anteprima', 'data-prova': 'anteprima', style: 'width:100%;accent-color:var(--accento)' });
     var scritta = el('b', { testo: 'Adesso' });
-    var adesso = pulsante('Torna a adesso', function () { cursore.value = oraDi(new Date()); scritta.textContent = 'Adesso'; azione('anteprima'); });
-    function oraDi(d) { return String(d.getHours() * 60 + d.getMinutes() - (d.getMinutes() % 15)); }
+    var adesso = pulsante('Torna a adesso', function () { anteprimaMin = null; azione('anteprima'); metti(); });
+    // adesso, in minuti dalla mezzanotte: l'ora del posto scelto (solare, come il cielo), se no del PC
+    function adessoMin() {
+      var d = new Date(), p = S.cfg.posto;
+      var m = p ? d.getUTCHours() * 60 + d.getUTCMinutes() + Math.round(p.lon * 4) : d.getHours() * 60 + d.getMinutes();
+      m = ((m % 1440) + 1440) % 1440;
+      return m - (m % 15);
+    }
     function hhmm(m) { m = +m; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); }
-    cursore.value = oraDi(new Date());
-    cursore.addEventListener('input', function () { scritta.textContent = 'Alle ' + hhmm(cursore.value); manda({ azione: 'anteprima', ora: hhmm(cursore.value) }); });
-    aggiorna.push(function () { adesso.disabled = !S.anteprima; if (!S.anteprima) scritta.textContent = 'Adesso'; });
-    aggiorna[aggiorna.length - 1]();
+    function dove() { var p = S.cfg.posto; return p ? (p.nome ? ', ora di ' + p.nome : ', ora del posto') : ''; }
+    cursore.addEventListener('input', function () {
+      anteprimaQuando = Date.now(); anteprimaMin = +cursore.value; metti();
+      manda({ azione: 'anteprima', ora: hhmm(cursore.value) });
+    });
+    function metti() {
+      if (!S.anteprima && !nelProgrammaAnteprima()) anteprimaMin = null;
+      adesso.disabled = anteprimaMin === null;
+      if (anteprimaMin === null) { scritta.textContent = 'Adesso'; if (document.activeElement !== cursore) cursore.value = adessoMin(); }
+      else { scritta.textContent = 'Alle ' + hhmm(anteprimaMin) + dove(); cursore.value = anteprimaMin; }
+    }
+    // appena mandato, lo stato con anteprima: true può non essere ancora arrivato
+    function nelProgrammaAnteprima() { return anteprimaMin !== null && Date.now() - anteprimaQuando < 1500; }
+    aggiorna.push(metti); metti();
     return carta('Giorno e notte, Città di notte', [
       riga('Dove sei', 'Il sole e la luna sono dove sono adesso in quel posto. Nessuna posizione viene chiesta al PC o a internet.', sel),
       righeMano,
       el('div', { classe: 'riga colonna' }, [el('div', { classe: 'etichetta' }, [el('b', { testo: 'Anteprima del cielo' }),
-        el('small', { testo: 'Sposta il cursore per vedere alba, ora d\'oro, tramonto e notte. Solo finché questa finestra è aperta.' })]),
+        el('small', { testo: 'Sposta il cursore per vedere alba, ora d\'oro, tramonto e notte (con un posto scelto, all\'ora di lì). Solo finché questa finestra è aperta.' })]),
         el('div', { style: 'display:flex;gap:12px;align-items:center' }, [scritta, cursore, adesso])])
     ], 'Si vede con Giorno e notte o Città di notte sullo sfondo.');
   }
@@ -786,7 +804,7 @@ textarea { width: 100%; min-height: 64px; resize: vertical; }
     if (b) b.click();
   }
 
-  // le scorciatoie: Ctrl/Cmd+W chiude (lo fa l'app con la X), i numeri cambiano sezione
+  // le scorciatoie: Ctrl/Cmd + un numero cambia sezione
   document.addEventListener('keydown', function (e) {
     if ((e.ctrlKey || e.metaKey) && e.key >= '1' && e.key <= String(SEZIONI.length)) {
       sezione = SEZIONI[+e.key - 1][0]; disegna(); e.preventDefault();

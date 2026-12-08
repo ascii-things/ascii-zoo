@@ -9,7 +9,9 @@
 # - una voce con "…" (il nome della koi) chiuda il menu e apra la finestrella, e che dopo
 #   il nome il menu si riapra e resti aperto;
 # - il menu disegnato da ASCII Zoo (menu_disegno_win.rs) dia ancora i nomi delle voci, e
-#   come si vede anche con Windows in modalità scura (foto 7 e 8).
+#   come si vede anche con Windows in modalità scura (foto 7 e 8);
+# - "Impostazioni…" chiuda il menu e apra la finestra delle impostazioni in primo piano
+#   (foto 9), che chiusa va via lasciando l'app aperta.
 # Le foto dello schermo e il log del programma finiscono in $Out (artifact della run).
 # Se il runner non ha un desktop dove il menu si apre, lo dice con un avviso ed esce con 0.
 
@@ -526,6 +528,29 @@ if ($null -ne $c) {
 }
 [W]::Click($sw - 40, 40) | Out-Null
 Esito (AspettaChiuso) "clic fuori: il menu si chiude"
+
+# 10. "Impostazioni…": il menu si chiude e si apre la finestra delle impostazioni, davanti;
+#     chiusa (WM_CLOSE, come la X) va via e l'app resta
+Esito (ApriMenu) "il menu si riapre (via: $via)"
+$root = [W]::HMenu((Menus)[0])
+$c = [W]::Center($root, [W]::Find($root, 'Impostazioni'))
+if ($null -eq $c) { Esito $false "c'è la voce Impostazioni…" } else {
+    [W]::Click($c[0], $c[1]) | Out-Null
+    Esito (AspettaChiuso) "'Impostazioni…' chiude il menu"
+    $fin = [IntPtr]::Zero
+    for ($t = 0; $t -lt 100 -and $fin -eq [IntPtr]::Zero; $t++) { Start-Sleep -Milliseconds 100; $fin = [W]::First('AsciiZooImpostazioni', $pid0) }
+    Esito ($fin -ne [IntPtr]::Zero) "si apre la finestra delle impostazioni"
+    if ($fin -ne [IntPtr]::Zero) {
+        Start-Sleep -Seconds 4
+        Write-Host "primo piano con la finestra: $([W]::WindowInfo([W]::GetForegroundWindow()))"
+        Esito ([W]::GetForegroundWindow() -eq $fin) "la finestra delle impostazioni è in primo piano"
+        Foto '9-finestra-impostazioni'
+        [W]::PostMessage($fin, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null # WM_CLOSE
+        Start-Sleep -Seconds 2
+        Esito (-not [W]::IsWindow($fin)) "chiusa, la finestra va via"
+        Esito ($null -ne (Get-Process -Id $pid0 -ErrorAction SilentlyContinue)) "chiusa la finestra, l'app resta aperta"
+    }
+}
 
 $script:contaRighe = $true
 Fine 0

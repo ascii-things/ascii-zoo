@@ -580,11 +580,13 @@ fn make_screen(
     Some(Screen { webview, window, pos, size, id, paused: false, visto: false, margini: None })
 }
 
-/// Il menu dell'app (si vede in alto solo con la finestra delle impostazioni davanti): il
-/// primo sottomenu è quello col nome dell'app, poi Modifica con le scorciatoie dei campi di testo
+/// Il menu dell'app, per le scorciatoie dei campi di testo della finestra delle impostazioni:
+/// il primo sottomenu è quello col nome dell'app (macOS lo vuole), poi Modifica. Nel primo
+/// niente "Nascondi" né "Esci": Cmd+H nasconderebbe anche gli sfondi, e da un'app senza icona
+/// nel Dock non si farebbero più tornare
 fn menu_modifica() -> tray_icon::menu::Menu {
-    use tray_icon::menu::{Menu, PredefinedMenuItem, Submenu};
-    let app = Submenu::with_items("ASCII Zoo", true, &[&PredefinedMenuItem::hide(None)]).expect("menu dell'app");
+    use tray_icon::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
+    let app = Submenu::with_items("ASCII Zoo", true, &[&MenuItem::new("ASCII Zoo", false, None)]).expect("menu dell'app");
     let modifica = Submenu::with_items(
         "Modifica",
         true,

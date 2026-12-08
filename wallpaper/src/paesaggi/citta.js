@@ -24,11 +24,11 @@
         var scelto = (w && w.postoScelto) || null;
         if (!s.posto || scelto !== s.postoDa) { s.posto = G.posto(w); s.postoDa = scelto; }
         var S = G.sole(d, s.posto[0], s.posto[1]);
-        return { alt: S.alt, mattina: S.ora < 12, luna: G.luna(d) };
+        return { alt: S.alt, mattina: S.ora < 12, luna: G.luna(d), ora: scelto ? S.ora : null };
       }
       // senza: il sole di massima dall'ora (alba alle 6, tramonto alle 18)
       var h = d.getHours() + d.getMinutes() / 60;
-      return { alt: 50 * Math.sin((h - 6) / 12 * Math.PI), mattina: h < 12, luna: { eta: 14.8, luce: 1 } };
+      return { alt: 50 * Math.sin((h - 6) / 12 * Math.PI), mattina: h < 12, luna: { eta: 14.8, luce: 1 }, ora: null };
     },
     init: function (w) {
       var W = w.cols, H = w.rows, s = { lontani: [], vicini: [], stelle: [], auto: [], fuochi: [], cambi: [], nuvole: [], aereo: null };
@@ -61,8 +61,9 @@
     },
     tick: function (w, dt, t, s) {
       var W = w.cols, d = w.oraCielo ? w.oraCielo() : new Date(), k;
-      s.ora = d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600;
       s.cielo = this.cielo(d, s, w);
+      // l'ora delle finestre e del traffico: quella del posto scelto (solare), se no quella del PC
+      s.ora = s.cielo.ora !== null ? s.cielo.ora : d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600;
       // il traffico: di più all'ora di punta, poco di notte
       var h = s.ora, traffico = h < 5 ? 0.15 : h < 7 ? 0.5 : h < 9.5 ? 1.4 : h < 17 ? 0.8 : h < 19.5 ? 1.4 : h < 23 ? 0.7 : 0.3;
       if ((s.prossima -= dt) <= 0) {

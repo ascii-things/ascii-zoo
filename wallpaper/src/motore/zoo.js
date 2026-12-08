@@ -286,12 +286,18 @@
     } else if (d < R && d > c.S * 1.5) steer(c, verso, 2.5, dt);
   };
 
-  // L'ora per i paesaggi che la seguono (Giorno e notte): quella vera, oppure per le prove
-  // un'ora fissa di oggi ("06:30") o un giorno intero ogni due minuti ("veloce")
+  // L'ora per i paesaggi che la seguono (Giorno e notte): quella vera, oppure per le prove e
+  // l'anteprima un'ora fissa di oggi ("06:30") o un giorno intero ogni due minuti ("veloce").
+  // Con un posto scelto (setPosto) l'ora fissa è quella del posto, solare (le 12 = il sole a
+  // mezzogiorno lì); se no quella del PC
   Zoo.prototype.oraCielo = function () {
     var f = this.oraFinta, d = new Date();
     if (f === 'veloce') return new Date(d.getTime() + (d.getTime() % 120000) * 719);
     var m = /^(\d{1,2}):(\d{2})$/.exec(f || '');
+    if (m && this.postoScelto) {
+      var minuti = (+m[1]) * 60 + (+m[2]) - this.postoScelto[1] * 4; // 4 minuti per grado di longitudine
+      return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) + minuti * 60000);
+    }
     if (m) d.setHours(+m[1], +m[2], 0, 0);
     return d;
   };
