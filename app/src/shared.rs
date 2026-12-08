@@ -1,7 +1,7 @@
 //! Tutto quello che è uguale su Windows, macOS e Linux: lo sfondo incorporato, le
 //! specie, il menu dell'icona e cosa fare quando si sceglie una voce.
 
-use tray_icon::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
+use tray_icon::menu::{CheckMenuItem, IconMenuItem, Menu, MenuItem, MenuItemKind, PredefinedMenuItem, Submenu};
 use tray_icon::Icon;
 
 use crate::config::{
@@ -419,7 +419,7 @@ pub struct Menus {
     sfondo_sub: Submenu,
     sfondo_schermi: Vec<SfondoSchermo>,
     /// "Apri la cartella delle scene…" in fondo al menu "Sfondo"
-    pub scene_cartella: MenuItem,
+    pub scene_cartella: IconMenuItem,
     /// il sottomenu "La tua foto", sopra "Apri la cartella delle scene…"
     foto_sub: Submenu,
     /// "La tua foto > Scegli la foto…"
@@ -487,12 +487,12 @@ pub struct Menus {
     salva_scene: Vec<(&'static str, CheckMenuItem)>,
     #[cfg(any(windows, target_os = "macos"))]
     salva_prova: MenuItem,
-    pub foto: MenuItem,
-    pub ricarica: MenuItem,
-    pub esci: MenuItem,
+    pub foto: IconMenuItem,
+    pub ricarica: IconMenuItem,
+    pub esci: IconMenuItem,
     /// in cima al menu, solo quando su GitHub c'è una versione più nuova (vedi
     /// Core::mostra_aggiornamento): apre la pagina per scaricarla
-    aggiornamento: MenuItem,
+    aggiornamento: IconMenuItem,
     aggiornamento_riga: PredefinedMenuItem,
     /// "Avvisa quando esce una versione nuova"
     pub aggiornamenti: CheckMenuItem,
@@ -1039,7 +1039,7 @@ impl Core {
         let v = &self.cfg.versione_disponibile;
         let m = &self.menus;
         if mostra {
-            m.aggiornamento.set_text(format!("È uscita la versione {v}: scaricala…"));
+            m.aggiornamento.set_text(voce(&format!("È uscita la versione {v}: scaricala…")));
         }
         if mostra == self.avviso_nel_menu {
             return;
@@ -1088,7 +1088,7 @@ impl Core {
             return;
         }
         let m = &self.menus;
-        m.pomodoro_sub.set_text(&titolo);
+        m.pomodoro_sub.set_text(self::voce(&titolo));
         m.pomodoro_stato.set_text(&stato);
         m.pomodoro_avvia.set_text(voce);
         let attivo = p.stato != Stato::Fermo;
@@ -1877,10 +1877,10 @@ fn build_menu(cfg: &Config, solo_windows: bool) -> (Menu, Menus) {
     }
 
     // "Sfondo": cosa si vede e cosa gira (riempi_sfondo, poi di nuovo quando cambiano gli schermi)
-    let sub = Submenu::new(titolo_sfondo(), true);
-    let scene_cartella = MenuItem::new("Apri la cartella delle scene…", true, None);
+    let sub = Submenu::new(voce(titolo_sfondo()), true);
+    let scene_cartella = IconMenuItem::new(voce("Apri la cartella delle scene…"), true, None, None);
 
-    let rot = Submenu::new("Rotazione", true);
+    let rot = Submenu::new(voce("Rotazione"), true);
     // spenta = uno sfondo fisso (scelto in "Sfondo", o quello che si vede quando si spegne)
     let rot_spenta = CheckMenuItem::new("Spenta: resta lo sfondo di adesso", true, cfg.animale != 0, None);
     let _ = rot.append(&rot_spenta);
@@ -1892,7 +1892,7 @@ fn build_menu(cfg: &Config, solo_windows: bool) -> (Menu, Menus) {
         let _ = rot.append(item);
     }
 
-    let nomi_sub = Submenu::new("Nomi degli animali", true);
+    let nomi_sub = Submenu::new(voce("Nomi degli animali"), true);
     // solo gli animali: un paesaggio non ha un animale più grande a cui dare un nome
     let nomi: Vec<MenuItem> = con_nome()
         .map(|s| MenuItem::new(etichetta_nome(s.nome, cfg.nomi.get(s.id).map(String::as_str).unwrap_or("")), true, None))
@@ -1901,7 +1901,7 @@ fn build_menu(cfg: &Config, solo_windows: bool) -> (Menu, Menus) {
         let _ = nomi_sub.append(item);
     }
 
-    let widget = Submenu::new("Widget", true);
+    let widget = Submenu::new(voce("Widget"), true);
     let nota = MenuItem::new(etichetta_nota(&cfg.nota), true, None);
     let conto = MenuItem::new(etichetta_conto(cfg), true, None);
     let statistiche = CheckMenuItem::new("CPU, RAM e batteria", true, cfg.widget_statistiche, None);
@@ -1963,7 +1963,7 @@ fn build_menu(cfg: &Config, solo_windows: bool) -> (Menu, Menus) {
     }
     // gli schermi veri si aggiungono con set_schermi
 
-    let pomodoro_sub = Submenu::new("Pomodoro", true);
+    let pomodoro_sub = Submenu::new(voce("Pomodoro"), true);
     let pomodoro_stato = MenuItem::new("Fermo", false, None);
     let pomodoro_avvia = MenuItem::new("Avvia", true, None);
     let pomodoro_salta = MenuItem::new("Salta fase", false, None);
@@ -1983,7 +1983,7 @@ fn build_menu(cfg: &Config, solo_windows: bool) -> (Menu, Menus) {
     }
     let _ = pomodoro_sub.append(&pomodoro_lunga);
 
-    let tema_sub = Submenu::new("Tema", true);
+    let tema_sub = Submenu::new(voce("Tema"), true);
     // un valore sconosciuto nella config vale come "scuro"
     let tema_cfg = if TEMI.iter().any(|t| t.0 == cfg.tema) { cfg.tema.as_str() } else { "scuro" };
     let temi: Vec<CheckMenuItem> =
@@ -1992,7 +1992,7 @@ fn build_menu(cfg: &Config, solo_windows: bool) -> (Menu, Menus) {
         let _ = tema_sub.append(item);
     }
 
-    let fotogrammi_sub = Submenu::new("Fotogrammi al secondo", true);
+    let fotogrammi_sub = Submenu::new(voce("Fotogrammi al secondo"), true);
     // un valore che non è nel menu vale come 30
     let fps_cfg = if FOTOGRAMMI.iter().any(|f| f.0 == cfg.fotogrammi) { cfg.fotogrammi } else { 30 };
     let fotogrammi: Vec<CheckMenuItem> =
@@ -2011,7 +2011,7 @@ fn build_menu(cfg: &Config, solo_windows: bool) -> (Menu, Menus) {
         sfondo_sub: sub,
         sfondo_schermi: Vec::new(),
         scene_cartella,
-        foto_sub: Submenu::new("La tua foto", true),
+        foto_sub: Submenu::new(voce("La tua foto"), true),
         foto_scegli: MenuItem::new("Scegli la foto…", true, None),
         foto_scegli_cartella: MenuItem::new("Scegli una cartella di foto…", true, None),
         foto_dove: MenuItem::new("Una foto sola", false, None),
@@ -2040,7 +2040,7 @@ fn build_menu(cfg: &Config, solo_windows: bool) -> (Menu, Menus) {
         widget_schermi_fissi: Vec::new(),
         clic: CheckMenuItem::new("Clic sul desktop agli animali", true, cfg.clic_desktop, None),
         puntatore: CheckMenuItem::new("Gli animali notano il puntatore", true, cfg.puntatore, None),
-        orologio_sub: Submenu::new("Orologio", true),
+        orologio_sub: Submenu::new(voce("Orologio"), true),
         orologio: CheckMenuItem::new("Mostra l'orologio", true, cfg.orologio, None),
         orologio_scelte: Vec::new(),
         orologio_data: CheckMenuItem::new("Data sotto l'ora", true, cfg.orologio_data, None),
@@ -2069,10 +2069,10 @@ fn build_menu(cfg: &Config, solo_windows: bool) -> (Menu, Menus) {
         },
         #[cfg(any(windows, target_os = "macos"))]
         salva_prova: MenuItem::new("Prova adesso", true, None),
-        foto: MenuItem::new("Salva una foto dello sfondo", true, None),
-        ricarica: MenuItem::new("Ricarica sfondo", true, None),
-        esci: MenuItem::new("Esci", true, None),
-        aggiornamento: MenuItem::new("È uscita una versione nuova: scaricala…", true, None),
+        foto: IconMenuItem::new(voce("Salva una foto dello sfondo"), true, None, None),
+        ricarica: IconMenuItem::new(voce("Ricarica sfondo"), true, None, None),
+        esci: IconMenuItem::new(voce("Esci"), true, None, None),
+        aggiornamento: IconMenuItem::new(voce("È uscita una versione nuova: scaricala…"), true, None, None),
         aggiornamento_riga: PredefinedMenuItem::separator(),
         aggiornamenti: CheckMenuItem::new("Avvisa quando esce una versione nuova", true, cfg.controlla_aggiornamenti, None),
     };
@@ -2113,7 +2113,7 @@ fn build_menu(cfg: &Config, solo_windows: bool) -> (Menu, Menus) {
     let _ = solo_windows;
     #[cfg(any(windows, target_os = "macos"))]
     if solo_windows {
-        let salva_sub = Submenu::new("Screensaver", true);
+        let salva_sub = Submenu::new(voce("Screensaver"), true);
         for (_, v) in &m.salva_scene {
             let _ = salva_sub.append(v);
         }
@@ -2126,5 +2126,41 @@ fn build_menu(cfg: &Config, solo_windows: bool) -> (Menu, Menus) {
     let _ = menu.append(&m.foto);
     let _ = menu.append(&m.ricarica);
     let _ = menu.append(&m.esci);
+    // le icone colorate delle voci principali (e di due voci di "Sfondo")
+    for v in menu.items().iter().chain(&[MenuItemKind::Submenu(m.foto_sub.clone()), MenuItemKind::Icon(m.scene_cartella.clone())]) {
+        match v {
+            MenuItemKind::Submenu(s) => s.set_icon(icona_voce(&s.text())),
+            MenuItemKind::Icon(i) => i.set_icon(icona_voce(&i.text())),
+            _ => {}
+        }
+    }
+    m.aggiornamento.set_icon(icona_voce(&m.aggiornamento.text()));
     (menu, m)
+}
+
+/// L'icona colorata di una voce (icone.rs) per macOS: 36 pixel, 18 punti sugli schermi
+/// Retina. Su Windows il menu lo disegniamo noi (menu_disegno_win.rs) con le stesse icone
+/// alla misura dello schermo; su Linux le icone non arrivano al menu (vedi `voce`).
+fn icona_voce(testo: &str) -> Option<tray_icon::menu::Icon> {
+    if !cfg!(target_os = "macos") {
+        return None;
+    }
+    let n = 36;
+    let px = crate::icone::disegna(crate::icone::per_voce(testo)?, n)?;
+    tray_icon::menu::Icon::from_rgba(px, n as u32, n as u32).ok()
+}
+
+/// Il nome di una voce del menu. Su Linux il menu lo disegna il sistema (GNOME, KDE, la barra
+/// di Hyprland o sway) da quello che libayatana-appindicator esporta su D-Bus, che delle voci
+/// di muda porta solo nome e spunta, non l'icona: lì il colore lo dà un'emoji davanti al nome
+/// delle voci principali. Non con l'estensione di GNOME di prima in memoria (vedi
+/// ESTENSIONE_VECCHIA), che riconosce il menu dai nomi.
+pub fn voce(testo: &str) -> String {
+    #[cfg(target_os = "linux")]
+    if ESTENSIONE_VECCHIA.get().is_none() {
+        if let Some(k) = crate::icone::per_voce(testo) {
+            return format!("{}  {testo}", crate::icone::emoji(k));
+        }
+    }
+    testo.to_string()
 }

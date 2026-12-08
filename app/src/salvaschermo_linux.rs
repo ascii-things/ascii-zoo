@@ -169,7 +169,7 @@ fn etichetta_minuti(n: u32) -> String {
 impl Salvaschermo {
     /// `avvisa` porta i segnali del bus al ciclo dell'app
     pub fn new(bus: Option<&gio::DBusConnection>, avvisa: Arc<dyn Fn(Segnale) + Send + Sync>, cfg: &Config) -> Self {
-        let sub = Submenu::new("Screensaver", true);
+        let sub = Submenu::new(crate::shared::voce("Screensaver"), true);
         let scelta = cfg.salvaschermo_minuti;
         let minuti: Vec<(u32, CheckMenuItem)> =
             MINUTI.iter().map(|&n| (n, CheckMenuItem::new(etichetta_minuti(n), true, n == scelta, None))).collect();

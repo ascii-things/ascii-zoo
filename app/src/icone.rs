@@ -47,7 +47,31 @@ pub fn per_voce(testo: &str) -> Option<&'static str> {
     })
 }
 
-/// il colore principale dell'icona
+/// Linux: l'emoji al posto dell'icona (vedi shared::voce)
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub fn emoji(chiave: &str) -> &'static str {
+    match chiave {
+        "sfondo" => "🐾",
+        "rotazione" => "🔀",
+        "nomi" => "🏷️",
+        "widget" => "🧩",
+        "pomodoro" => "🍅",
+        "tema" => "🌓",
+        "fotogrammi" => "🎞️",
+        "orologio" => "🕒",
+        "screensaver" => "🌙",
+        "foto" => "📷",
+        "ricarica" => "🔄",
+        "esci" => "🚪",
+        "aggiornamento" => "🎁",
+        "la_tua_foto" => "🖼️",
+        "cartella" => "📂",
+        _ => "✨",
+    }
+}
+
+/// il colore principale dell'icona (la parte di menu su Windows)
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn colore(chiave: &str) -> [u8; 3] {
     match chiave {
         "sfondo" => CORALLO,
