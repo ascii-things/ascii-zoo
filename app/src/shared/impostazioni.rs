@@ -614,8 +614,8 @@ impl Core {
             "ricarica" => Some(m.ricarica.id()),
             "salvaschermo" => Some(m.salvaschermo.id()),
             "pomodoro_avvia" => Some(m.pomodoro_avvia.id()),
-            "pomodoro_salta" => Some(m.pomodoro_salta.id()).filter(|_| m.pomodoro_salta.is_enabled()),
-            "pomodoro_ferma" => Some(m.pomodoro_ferma.id()).filter(|_| m.pomodoro_ferma.is_enabled()),
+            "pomodoro_salta" => m.pomodoro_salta.is_enabled().then(|| m.pomodoro_salta.id()),
+            "pomodoro_ferma" => m.pomodoro_ferma.is_enabled().then(|| m.pomodoro_ferma.id()),
             "scarica_aggiornamento" => Some(m.aggiornamento.id()),
             #[cfg(any(windows, target_os = "macos"))]
             "prova_salvaschermo" => Some(m.salva_prova.id()),

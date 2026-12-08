@@ -580,6 +580,30 @@ fn make_screen(
     Some(Screen { webview, window, pos, size, id, paused: false, visto: false, margini: None })
 }
 
+/// Il menu dell'app (si vede in alto solo con la finestra delle impostazioni davanti): il
+/// primo sottomenu è quello col nome dell'app, poi Modifica con le scorciatoie dei campi di testo
+fn menu_modifica() -> tray_icon::menu::Menu {
+    use tray_icon::menu::{Menu, PredefinedMenuItem, Submenu};
+    let app = Submenu::with_items("ASCII Zoo", true, &[&PredefinedMenuItem::hide(None)]).expect("menu dell'app");
+    let modifica = Submenu::with_items(
+        "Modifica",
+        true,
+        &[
+            &PredefinedMenuItem::undo(None),
+            &PredefinedMenuItem::redo(None),
+            &PredefinedMenuItem::separator(),
+            &PredefinedMenuItem::cut(None),
+            &PredefinedMenuItem::copy(None),
+            &PredefinedMenuItem::paste(None),
+            &PredefinedMenuItem::select_all(None),
+        ],
+    )
+    .expect("menu Modifica");
+    let barra = Menu::with_items(&[&app, &modifica]).expect("menu dell'app");
+    barra.init_for_nsapp();
+    barra
+}
+
 /// l'identificativo dell'app (CFBundleIdentifier in macos/Info.plist)
 const BUNDLE_ID: &str = "io.github.tressilloide.asciizoo";
 
@@ -665,6 +689,7 @@ pub fn run() {
         impostazioni: None,
     };
     let mut giro: u32 = 0;
+    let mut barra: Option<tray_icon::menu::Menu> = None;
 
     event_loop.run(move |event, target, control_flow| match event {
         Event::NewEvents(StartCause::Init) => {
@@ -679,6 +704,11 @@ pub fn run() {
                     .with_icon(shared::tray_icon_image())
                     .build()
                     .ok();
+            }
+            // Cmd+C, Cmd+V, Cmd+A e Cmd+Z nei campi della finestra delle impostazioni passano
+            // dal menu dell'app, che un'app solo nella barra dei menu di suo non ha
+            if barra.is_none() {
+                barra = Some(menu_modifica());
             }
             if shared::prova_impostazioni().is_some() {
                 app.esito(Esito::Impostazioni, target, control_flow);
