@@ -232,11 +232,13 @@ mod sistema {
             use windows::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED};
             let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
         }
-        // Windows adesso non farebbe comparire niente: si aspetta
+        // Windows adesso non farebbe comparire niente: si aspetta (ASCII_ZOO_NOTIFICA_SENZA_ATTESA,
+        // per le prove: la si manda lo stesso)
         let stato = unsafe { SHQueryUserNotificationState() };
         zoo_log!("notifica: stato di Windows {:?}", stato.as_ref().map(|s| s.0));
-        if let Ok(s) = stato {
-            let perche = match s {
+        let attende = std::env::var_os("ASCII_ZOO_NOTIFICA_SENZA_ATTESA").is_none();
+        if let Some(s) = stato.as_ref().ok().filter(|_| attende) {
+            let perche = match *s {
                 QUNS_NOT_PRESENT => Some("PC bloccato o salvaschermo"),
                 QUNS_BUSY | QUNS_RUNNING_D3D_FULL_SCREEN | QUNS_APP => Some("un'app a schermo intero"),
                 QUNS_PRESENTATION_MODE => Some("modalità presentazione"),
