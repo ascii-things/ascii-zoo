@@ -10,7 +10,8 @@
 //!   Mostrata = Show riuscito con le notifiche accese per ASCII Zoo, nessun Failed dopo, e
 //!   non finita subito nel centro notifiche senza comparire (Non disturbare: Windows 11 lo
 //!   accende anche da solo, es. nella prima ora dopo un aggiornamento). Con un'app a schermo
-//!   intero, una presentazione o il PC bloccato si aspetta. Ogni notifica nuova prende il
+//!   intero, una presentazione o il PC bloccato si aspetta (al massimo 15 minuti di fila; per
+//!   lo schermo intero solo se lo vede anche power::fullscreen_monitor). Ogni notifica nuova prende il
 //!   posto della precedente nel centro notifiche (stesso Tag e Group).
 //! - macOS: `display notification` di AppleScript (osascript, incluso in macOS). Mostrata =
 //!   osascript finito bene (di più macOS non dice).
@@ -51,6 +52,10 @@ const TENTATIVI: u32 = 20;
 
 /// con Errore::Dopo
 const DOPO: Duration = Duration::from_secs(60);
+/// dopo tanta attesa (Errore::Dopo di fila) la si manda lo stesso: al peggio Windows la mette
+/// nel centro notifiche, e si vede la campanella. Così un "adesso no" che non finisce mai (o
+/// che Windows dice per sbaglio) non la ferma per sempre
+const DOPO_AL_MASSIMO: Duration = Duration::from_secs(15 * 60);
 
 /// tra un tentativo non riuscito e il prossimo: 30 s, 1 min, 2 min, poi ogni 5 minuti
 fn attesa(tentativi: u32) -> Duration {
@@ -82,11 +87,13 @@ pub struct Avviso {
     /// i tentativi non riusciti per questa versione, e prima di quando non si riprova
     tentativi: u32,
     non_prima: Option<Instant>,
+    /// da quando il sistema dice "adesso no" (Errore::Dopo di fila)
+    in_attesa_dal: Option<Instant>,
 }
 
 impl Default for Avviso {
     fn default() -> Self {
-        Self { avvio: Instant::now(), fatta: None, in_corso: None, tentativi: 0, non_prima: None }
+        Self { avvio: Instant::now(), fatta: None, in_corso: None, tentativi: 0, non_prima: None, in_attesa_dal: None }
     }
 }
 
@@ -107,6 +114,7 @@ impl Avviso {
             // la risposta per un'altra versione non interessa più
             self.in_corso = None;
             self.tentativi = 0;
+            self.in_attesa_dal = None;
         }
         let (tx, rx) = channel();
         let testo = if cfg!(target_os = "macos") {
@@ -114,8 +122,9 @@ impl Avviso {
         } else {
             format!("È uscita la versione {v}: un clic qui per scaricarla (o la prima voce del menu dell'icona).")
         };
-        zoo_log!("notifica: versione {v}, tentativo {}", self.tentativi + 1);
-        sistema::mostra("ASCII Zoo", &testo, crate::aggiornamenti::PAGINA, tx);
+        let forza = self.in_attesa_dal.is_some_and(|t| t.elapsed() >= DOPO_AL_MASSIMO);
+        zoo_log!("notifica: versione {v}, tentativo {}{}", self.tentativi + 1, if forza { ", dopo tanta attesa senza aspettare ancora" } else { "" });
+        sistema::mostra("ASCII Zoo", &testo, crate::aggiornamenti::PAGINA, forza, tx);
         self.in_corso = Some(Tentativo { versione: v.to_string(), rx, partito: Instant::now(), risposto: false });
         self.risposte();
     }
@@ -140,6 +149,9 @@ impl Avviso {
                 }
             };
             t.risposto = true;
+            if !matches!(r, Err(Errore::Dopo(_))) {
+                self.in_attesa_dal = None;
+            }
             match r {
                 Ok(()) => {
                     zoo_log!("notifica: versione {v} mostrata");
@@ -150,6 +162,7 @@ impl Avviso {
                 Err(Errore::Dopo(e)) => {
                     zoo_log!("notifica: versione {v} non ancora, {e}: si riprova tra {} s", DOPO.as_secs());
                     self.non_prima = Some(Instant::now() + DOPO);
+                    self.in_attesa_dal.get_or_insert_with(Instant::now);
                 }
                 Err(Errore::Spente(e)) => {
                     zoo_log!("notifica: versione {v} non mostrata, {e}: non si riprova");
@@ -220,12 +233,13 @@ mod sistema {
         Errore::Riprova(e.to_string())
     }
 
-    pub fn mostra(titolo: &str, testo: &str, link: &str, esito: Sender<Esito>) {
-        let r = prova(titolo, testo, link, &esito);
+    /// `forza`: senza aspettare che Windows dica di mostrarle
+    pub fn mostra(titolo: &str, testo: &str, link: &str, forza: bool, esito: Sender<Esito>) {
+        let r = prova(titolo, testo, link, forza, &esito);
         let _ = esito.send(r);
     }
 
-    fn prova(titolo: &str, testo: &str, link: &str, esito: &Sender<Esito>) -> Esito {
+    fn prova(titolo: &str, testo: &str, link: &str, forza: bool, esito: &Sender<Esito>) -> Esito {
         // le classi di WinRT vogliono COM acceso nel thread (all'avvio può non esserlo ancora);
         // "già acceso" va bene uguale
         unsafe {
@@ -236,11 +250,14 @@ mod sistema {
         // per le prove: la si manda lo stesso)
         let stato = unsafe { SHQueryUserNotificationState() };
         zoo_log!("notifica: stato di Windows {:?}", stato.as_ref().map(|s| s.0));
-        let attende = std::env::var_os("ASCII_ZOO_NOTIFICA_SENZA_ATTESA").is_none();
+        let attende = !forza && std::env::var_os("ASCII_ZOO_NOTIFICA_SENZA_ATTESA").is_none();
         if let Some(s) = stato.as_ref().ok().filter(|_| attende) {
             let perche = match *s {
                 QUNS_NOT_PRESENT => Some("PC bloccato o salvaschermo"),
-                QUNS_BUSY | QUNS_RUNNING_D3D_FULL_SCREEN | QUNS_APP => Some("un'app a schermo intero"),
+                // solo se lo vede anche la pausa dello sfondo: non che conti lo sfondo stesso
+                QUNS_BUSY | QUNS_RUNNING_D3D_FULL_SCREEN | QUNS_APP if crate::power::fullscreen_monitor().is_some() => {
+                    Some("un'app a schermo intero")
+                }
                 QUNS_PRESENTATION_MODE => Some("modalità presentazione"),
                 QUNS_QUIET_TIME => Some("ora tranquilla di Windows"),
                 _ => None,
@@ -323,7 +340,7 @@ mod sistema {
 end run"#;
 
     /// (il link no: una notifica di AppleScript cliccata apre Script Editor, non il link)
-    pub fn mostra(titolo: &str, testo: &str, _link: &str, esito: Sender<Esito>) {
+    pub fn mostra(titolo: &str, testo: &str, _link: &str, _forza: bool, esito: Sender<Esito>) {
         let r = std::process::Command::new("/usr/bin/osascript")
             .arg("-e")
             .arg(SCRIPT)
@@ -355,7 +372,7 @@ mod sistema {
     /// La risposta arriva dopo, dal ciclo di GTK: niente attese qui. Senza nessun demone delle
     /// notifiche (all'accesso su Hyprland o sway può partire dopo di noi) D-Bus risponde
     /// subito con un errore, e si riprova.
-    pub fn mostra(titolo: &str, testo: &str, link: &str, esito: Sender<Esito>) {
+    pub fn mostra(titolo: &str, testo: &str, link: &str, _forza: bool, esito: Sender<Esito>) {
         let bus = match gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE) {
             Ok(b) => b,
             Err(e) => {
