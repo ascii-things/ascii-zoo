@@ -5022,7 +5022,7 @@ h1 {
     img.onload = function () {
       if (self.atlas !== a) return; // nel frattempo l'atlante è stato rifatto
       self.atlas = img;
-      self.invalidate();
+      self.ridisegna();
       // in pausa non arrivano fotogrammi: si ridisegna subito (vedi setTema)
       if (!self.running) { self.render(); self.render(); }
     };
@@ -5129,6 +5129,17 @@ h1 {
     this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     this.shown.fill(-1);
     this.ns = 0;
+    this.overKey = '';
+  };
+
+  // Ogni cella si ridisegna al prossimo fotogramma, sopra quello che c'è: a differenza di
+  // invalidate il canvas non resta vuoto fino ad allora (il browser lo mostrerebbe: un lampo
+  // nero). Serve anche quando il browser ha perso un pezzo del canvas senza dirlo: si
+  // ridisegnano solo le celle cambiate, e quelle ferme (La tua foto è quasi tutta ferma)
+  // resterebbero buchi neri. Lo si fa alla ripresa, quando la pagina torna visibile e ogni minuto
+  Zoo.prototype.ridisegna = function () {
+    if (!this.shown) return;
+    this.shown.fill(-2); // né spenta (-1) né una cella vera: si ridisegna, o si cancella
     this.overKey = '';
   };
 
@@ -5456,6 +5467,8 @@ h1 {
     // (chiave = colore, carattere, trasparenza) e si cancellano quelle che si sono
     // spente: di solito ne cambia una piccola parte.
     ctx.setTransform(1, 0, 0, 1, 0, 0);
+    var adesso = ora();
+    if (!(adesso - this.tuttoMs < 60000)) { this.tuttoMs = adesso; this.ridisegna(); }
     var shown = this.shown, stamp = this.stamp, fn = this.frameNo, atlas = this.atlas, riga = this.riga;
     // il bagliore è sfocato: basta aggiornarlo un fotogramma sì e uno no
     var gd = this.gimg && (fn & 1) === 0 ? this.gimg.data : null;
@@ -5646,7 +5659,7 @@ h1 {
     this.layoutClock();
     this.scn = null; // la scenografia si rifà, con o senza il posto per l'orologio
     this.creatures.forEach(function (c) { c.goal = null; c.spot = null; c.perched = false; });
-    this.invalidate();
+    this.ridisegna();
     // in pausa non arrivano fotogrammi: senza questo resterebbe l'immagine di prima
     if (!this.running) this.render();
   };
@@ -5943,6 +5956,7 @@ h1 {
   Zoo.prototype.start = function () {
     if (this.running) return;
     this.running = true;
+    this.ridisegna(); // in pausa il browser può aver perso un pezzo del canvas
     this.last = 0;
     this._next = 0;
     if (this.fps) this._timer = global.setTimeout(this._loop, 0);
@@ -5996,6 +6010,15 @@ h1 {
     // il font è nella pagina e di solito c'è già al primo atlante: lo si rifà solo se mancava
     document.fonts.load('500 12px "IBM Plex Mono"').then(function () { if (!zoo.atlasFont) zoo.buildAtlas(); }, function () {});
   }
+  // Il browser può perdere i canvas (la GPU si riavvia, il PC esce dalla sospensione): li
+  // ridà vuoti, e si rifà tutto, anche l'atlante. Quando la pagina torna visibile, e
+  // dopo una pausa (vedi start), ogni cella si ridisegna comunque
+  function ridisegnaOra() { if (!zoo.running) { zoo.render(); zoo.render(); } }
+  canvas.addEventListener('contextrestored', function () { zoo.buildAtlas(); zoo.invalidate(); ridisegnaOra(); });
+  zoo.over.addEventListener('contextrestored', function () { zoo.ridisegna(); ridisegnaOra(); });
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) { zoo.ridisegna(); ridisegnaOra(); }
+  });
   var resizeTimer = 0;
   window.addEventListener('resize', function () {
     clearTimeout(resizeTimer);
