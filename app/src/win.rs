@@ -8,10 +8,13 @@
 //! - un clic su una zona vuota del desktop arriva agli animali: un hook del mouse
 //!   guarda solo dove si clicca (non blocca e non cambia niente) e, se sotto c'è il
 //!   desktop, lo passa allo sfondo
-//! - il menu dell'icona resta aperto quando si sceglie un'impostazione (vedi `menu`)
+//! - il menu dell'icona resta aperto quando si sceglie un'impostazione (vedi `menu`) ed è
+//!   disegnato da noi, più colorato (vedi `disegno`)
 
 #[path = "menu_win.rs"]
 pub(crate) mod menu;
+#[path = "menu_disegno_win.rs"]
+mod disegno;
 
 use std::cell::RefCell;
 use std::num::NonZeroIsize;

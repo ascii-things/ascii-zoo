@@ -50,6 +50,7 @@ pub fn prepara(menu: &Menu, tray: &TrayIcon) {
     HMENU_TRAY.store(menu.hpopupmenu(), Ordering::SeqCst);
     let ok = unsafe { SetWindowsHookExW(WH_MSGFILTER, Some(filtro), None, GetCurrentThreadId()) }.is_ok();
     zoo_log!("menu: filtro per tenerlo aperto {}", if ok { "attivo" } else { "NON attivo" });
+    super::disegno::prepara(HWND(tray.window_handle() as *mut _), menu.hpopupmenu());
 }
 
 /// Filtro dei messaggi dei cicli modali del thread (menu, ma anche la finestrella dei

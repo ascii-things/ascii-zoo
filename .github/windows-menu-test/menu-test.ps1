@@ -7,7 +7,9 @@
 # - Invio su una spunta faccia lo stesso;
 # - Esc, un clic fuori e le voci definitive (Ricarica sfondo) chiudano il menu;
 # - una voce con "…" (il nome della koi) chiuda il menu e apra la finestrella, e che dopo
-#   il nome il menu si riapra e resti aperto.
+#   il nome il menu si riapra e resti aperto;
+# - il menu disegnato da ASCII Zoo (menu_disegno_win.rs) dia ancora i nomi delle voci, e
+#   come si vede anche con Windows in modalità scura (foto 7 e 8).
 # Le foto dello schermo e il log del programma finiscono in $Out (artifact della run).
 # Se il runner non ha un desktop dove il menu si apre, lo dice con un avviso ed esce con 0.
 
@@ -230,7 +232,10 @@ function Fine([int]$codice) {
     if ($script:contaRighe) {
         $aperto = @($righe | Where-Object { $_ -match 'resta aperto' }).Count
         if ($righe.Count -eq 0) { Avviso "log del programma vuoto: stderr non arriva al file" }
-        else { Esito ($aperto -ge 5) "il log del programma ha $aperto righe 'il menu resta aperto'" }
+        else {
+            Esito ($aperto -ge 5) "il log del programma ha $aperto righe 'il menu resta aperto'"
+            Esito (@($righe | Where-Object { $_ -match 'menu: disegnato da ASCII Zoo s' }).Count -ge 1) "il menu è disegnato da ASCII Zoo"
+        }
     }
     Write-Host "--- fine: $falliti controlli falliti, $avvisi avvisi ---"
     exit ([int]($codice -ne 0 -or $falliti -gt 0))
@@ -488,6 +493,36 @@ if ($null -ne $c) {
     [W]::Click($c[0], $c[1]) | Out-Null
     Start-Sleep -Milliseconds 800
     Esito ((Cfg).orologio_stile -eq 'segmenti') "Sette segmenti: config.json: orologio_stile = $((Cfg).orologio_stile)"
+}
+[W]::Click($sw - 40, 40) | Out-Null
+Esito (AspettaChiuso) "clic fuori: il menu si chiude"
+
+# 11. il menu disegnato da ASCII Zoo con Windows in modalità scura (le app scure): il menu
+#     principale e Widget, con i titoletti colorati ("Posizione:", "Schermo:")
+$tema = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
+try {
+    New-Item -Path $tema -Force | Out-Null
+    Set-ItemProperty -Path $tema -Name AppsUseLightTheme -Value 0 -Type DWord
+} catch { Avviso "modalità scura: $_" }
+Esito (ApriMenu) "il menu si riapre in modalità scura (via: $via)"
+$root = [W]::HMenu((Menus)[0])
+$wp = [W]::Find($root, 'Widget')
+$c = [W]::Center($root, $wp)
+if ($null -ne $c) {
+    [W]::Move($c[0], $c[1]) | Out-Null
+    if (-not (AspettaMenu 2)) { [W]::Click($c[0], $c[1]) | Out-Null; AspettaMenu 2 | Out-Null }
+    Start-Sleep -Milliseconds 400
+    Foto '7-scuro-widget'
+} else { Esito $false "c'è la voce Widget" }
+[W]::Key(0x1B) | Out-Null # Esc: chiude Widget
+Start-Sleep -Milliseconds 300
+$op = [W]::Find($root, 'Orologio')
+$c = [W]::Center($root, $op)
+if ($null -ne $c) {
+    [W]::Move($c[0], $c[1]) | Out-Null
+    if (-not (AspettaMenu 2)) { [W]::Click($c[0], $c[1]) | Out-Null; AspettaMenu 2 | Out-Null }
+    Start-Sleep -Milliseconds 400
+    Foto '8-scuro-orologio'
 }
 [W]::Click($sw - 40, 40) | Out-Null
 Esito (AspettaChiuso) "clic fuori: il menu si chiude"
