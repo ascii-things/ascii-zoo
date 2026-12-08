@@ -53,7 +53,15 @@ pub(super) fn escluse(voci: &[CheckMenuItem]) -> Vec<String> {
 /// mette le spunte di "In rotazione" (voci di voci_rotazione) secondo `escluse`
 pub(super) fn segna_rotazione(voci: &[CheckMenuItem], escluse: &[String]) {
     for (s, v) in specie().iter().zip(voci) {
-        v.set_checked(!escluse.iter().any(|e| e == s.id));
+        spunta(v, !escluse.iter().any(|e| e == s.id));
+    }
+}
+
+/// Mette o toglie la spunta solo se cambia: segna_menu rimette tutte le voci a ogni cambio, e
+/// su Linux ogni voce cambiata va al menu su D-Bus
+pub(super) fn spunta(voce: &CheckMenuItem, si: bool) {
+    if voce.is_checked() != si {
+        voce.set_checked(si);
     }
 }
 

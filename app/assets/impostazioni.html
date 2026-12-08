@@ -361,13 +361,27 @@ textarea { width: 100%; min-height: 64px; resize: vertical; }
   function pulsante(testo, fare, primo) {
     return el('button', { type: 'button', classe: 'pulsante' + (primo ? ' primo' : ''), testo: testo, onclick: fare });
   }
-  // un campo di testo che manda quando si preme Invio o si esce dal campo (se è cambiato)
+  // I testi scritti si mandano poco dopo l'ultimo tasto, con Invio o uscendo dal campo. Quelli
+  // non ancora mandati li manda zooImpostazioniChiudi, che l'app chiama alla chiusura della
+  // finestra (e disegna, cambiando sezione): `inSospeso` sono le funzioni che li mandano
+  var inSospeso = [];
+  function mentreScrivi(invia) {
+    var t = 0;
+    var subito = function () { clearTimeout(t); t = 0; invia(); };
+    inSospeso.push(subito);
+    return function () { clearTimeout(t); t = setTimeout(subito, 700); };
+  }
+  function mandaInSospeso() { inSospeso.forEach(function (f) { f(); }); }
+  window.zooImpostazioniChiudi = function () { mandaInSospeso(); manda({ azione: 'chiudi' }); };
+
+  // un campo di testo che manda quando si smette di scrivere, con Invio o uscendo (se è cambiato)
   function campo(leggi, manda, attr) {
     var input = el('input', Object.assign({ type: 'text', spellcheck: 'false' }, attr || {}));
     var visto = '';
     function invia() { if (input.value !== visto) { visto = input.value; manda(input.value); } }
     input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); invia(); input.blur(); } });
     input.addEventListener('change', invia);
+    input.addEventListener('input', mentreScrivi(invia));
     var metti = function () { var v = leggiDa(leggi) || ''; if (document.activeElement !== input || v !== visto) { if (document.activeElement !== input) input.value = v; visto = v; } };
     aggiorna.push(metti); metti();
     return input;
@@ -489,6 +503,12 @@ textarea { width: 100%; min-height: 64px; resize: vertical; }
     ['Buenos Aires', -34.60, -58.38]
   ];
   var coordinateAperte = false;
+  // l'equazione del tempo, in minuti (come nel motore: le 12 solari = il sole al punto più alto)
+  function equazioneTempo(d) {
+    var n = (Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) - Date.UTC(d.getUTCFullYear(), 0, 0)) / 86400000;
+    var B = 2 * Math.PI / 365 * (n - 81);
+    return 9.87 * Math.sin(2 * B) - 7.53 * Math.cos(B) - 1.5 * Math.sin(B);
+  }
   // l'anteprima del cielo: i minuti mostrati (null = adesso), anche quando si cambia sezione
   var anteprimaMin = null, anteprimaQuando = 0;
   function cartaCielo() {
@@ -528,7 +548,7 @@ textarea { width: 100%; min-height: 64px; resize: vertical; }
     // adesso, in minuti dalla mezzanotte: l'ora del posto scelto (solare, come il cielo), se no del PC
     function adessoMin() {
       var d = new Date(), p = S.cfg.posto;
-      var m = p ? d.getUTCHours() * 60 + d.getUTCMinutes() + Math.round(p.lon * 4) : d.getHours() * 60 + d.getMinutes();
+      var m = p ? d.getUTCHours() * 60 + d.getUTCMinutes() + Math.round(p.lon * 4 + equazioneTempo(d)) : d.getHours() * 60 + d.getMinutes();
       m = ((m % 1440) + 1440) % 1440;
       return m - (m % 15);
     }
@@ -619,7 +639,9 @@ textarea { width: 100%; min-height: 64px; resize: vertical; }
     var notaVista = '';
     aggiorna.push(function () { if (document.activeElement !== nota) nota.value = S.cfg.nota; notaVista = S.cfg.nota; });
     nota.value = notaVista = S.cfg.nota;
-    nota.addEventListener('change', function () { if (nota.value !== notaVista) imposta('nota', nota.value); });
+    function inviaNota() { if (nota.value !== notaVista) { notaVista = nota.value; imposta('nota', nota.value); } }
+    nota.addEventListener('change', inviaNota);
+    nota.addEventListener('input', mentreScrivi(inviaNota));
     var etich = el('input', { type: 'text', maxlength: '40', placeholder: 'per cosa? (es. esame)', 'aria-label': 'Per cosa' });
     var data = el('input', { type: 'date', 'aria-label': 'Giorno' });
     aggiorna.push(function () {
@@ -637,7 +659,7 @@ textarea { width: 100%; min-height: 64px; resize: vertical; }
     var mettiNerd = function () { spunteNerd.forEach(function (c) { c.checked = S.cfg.nerd.indexOf(c._id) >= 0; }); };
     aggiorna.push(mettiNerd); mettiNerd();
     m.appendChild(carta('Riquadri', [
-      riga('Nota', 'Si salva quando esci dal campo.', nota, true),
+      riga('Nota', 'Si salva da sola mentre scrivi.', nota, true),
       el('div', { classe: 'riga' }, [etichetta('Conto alla rovescia', 'I giorni che mancano.'),
         el('div', { classe: 'pulsanti' }, [etich, data, pulsante('Salva', function () { imposta('conto', { etichetta: etich.value, data: data.value }); }, true),
           pulsante('Togli', function () { imposta('conto', { etichetta: etich.value, data: '' }); })])]),
@@ -661,7 +683,11 @@ textarea { width: 100%; min-height: 64px; resize: vertical; }
       riga('Cornice', null, segmenti('widget_cornice', S.scelte.cornici, null, true)),
       riga('Sfondo pieno dietro i riquadri', null, interruttore('widget_sfondo_pieno')),
       riga('Posizione', null, angoli),
-      riga('Schermo', null, tendina(schermi, 'widget_schermo', function (v) { imposta('widget_schermo', v); }))
+      // uno schermo staccato vale come il principale, come nel menu
+      riga('Schermo', null, tendina(schermi, function (s) {
+        var v = s.cfg.widget_schermo;
+        return v === '*' || s.schermi.some(function (x) { return x.id === v; }) ? v : '';
+      }, function (v) { imposta('widget_schermo', v); }))
     ]));
   }
 
@@ -752,6 +778,8 @@ textarea { width: 100%; min-height: 64px; resize: vertical; }
   function disegna() {
     if (!S) return;
     var su = main.scrollTop;
+    mandaInSospeso();
+    inSospeso = [];
     aggiorna = [];
     main.textContent = '';
     var s = SEZIONI.filter(function (x) { return x[0] === sezione; })[0];
@@ -787,6 +815,15 @@ textarea { width: 100%; min-height: 64px; resize: vertical; }
       var lista = [];
       try { lista = JSON.parse(cosa); } catch (e) { manda({ azione: 'log', testo: 'prova: elenco non valido' }); }
       lista.forEach(function (m, i) { setTimeout(function () { manda(m); }, 500 * i); });
+      return;
+    }
+    if (cosa === 'nota-in-sospeso') {
+      // Widget > Nota: un testo scritto senza eventi (come a metà, prima che parta l'invio);
+      // lo deve mandare zooImpostazioniChiudi, quando l'app chiude la finestra
+      sezione = 'widget'; disegna();
+      var ta = main.querySelector('textarea');
+      if (ta) { ta.focus(); ta.value = 'scritta e non salvata'; }
+      manda({ azione: 'log', testo: 'prova: nota scritta, non ancora mandata' });
       return;
     }
     if (cosa === 'cielo') {

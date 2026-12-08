@@ -55,6 +55,8 @@ pub struct Finestra {
     ultimo: String,
     /// la barra del titolo è scura (segue il tema della pagina)
     scura: bool,
+    /// chiusa con la X, quando: la pagina manda quello che ha in sospeso, poi va via (vedi `chiudi`)
+    chiusura: Option<std::time::Instant>,
 }
 
 /// la barra del titolo scura o chiara (DWMWA_USE_IMMERSIVE_DARK_MODE)
@@ -75,7 +77,8 @@ fn avvisa() {
 unsafe extern "system" fn procedura(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     match msg {
         WM_CLOSE => {
-            // la si nasconde subito; WebView e finestra le butta via win.rs (vedi `chiusa`)
+            // la si nasconde subito; WebView e finestra le butta via win.rs quando la pagina ha
+            // mandato quello che aveva in sospeso (vedi `chiusa` e `Finestra::chiudi`)
             let _ = ShowWindow(hwnd, SW_HIDE);
             CHIUSA.store(true, Ordering::SeqCst);
             avvisa();
@@ -177,6 +180,11 @@ impl Finestra {
                 Err(e) => {
                     zoo_log!("impostazioni: la WebView non parte: {e}");
                     let _ = DestroyWindow(hwnd);
+                    for i in icone {
+                        if !i.is_invalid() {
+                            let _ = DestroyIcon(i);
+                        }
+                    }
                     return None;
                 }
             };
@@ -184,8 +192,30 @@ impl Finestra {
             let _ = SetForegroundWindow(hwnd);
             let _ = webview.focus();
             zoo_log!("impostazioni: finestra aperta");
-            Some(Self { webview: Some(webview), hwnd, icone, ultimo: String::new(), scura: scuro })
+            Some(Self { webview: Some(webview), hwnd, icone, ultimo: String::new(), scura: scuro, chiusura: None })
         }
+    }
+
+    /// Chiusa con la X (già nascosta da WM_CLOSE): la WebView resta finché la pagina non ha
+    /// mandato quello che aveva in sospeso (un testo scritto e non ancora mandato) e poi
+    /// {"azione": "chiudi"} (Esito::ChiudiImpostazioni); se non risponde, `scaduta`
+    pub fn chiudi(&mut self) {
+        if self.chiusura.is_none() {
+            if let Some(w) = &self.webview {
+                let _ = w.evaluate_script(shared::JS_CHIUDI_IMPOSTAZIONI);
+            }
+            self.chiusura = Some(std::time::Instant::now());
+        }
+    }
+
+    /// si sta chiudendo (vedi `chiudi`)
+    pub fn in_chiusura(&self) -> bool {
+        self.chiusura.is_some()
+    }
+
+    /// chiusa da più di un secondo e mezzo senza risposta della pagina: va buttata via lo stesso
+    pub fn scaduta(&self) -> bool {
+        self.chiusura.is_some_and(|t| t.elapsed() > std::time::Duration::from_millis(1500))
     }
 
     /// già aperta: la si rimette davanti

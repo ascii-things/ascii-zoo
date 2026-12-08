@@ -28,6 +28,8 @@ pub struct Finestra {
     window: Window,
     /// l'ultimo stato mandato alla pagina
     ultimo: String,
+    /// chiusa con la X, quando: la pagina manda quello che ha in sospeso, poi va via (vedi `chiudi`)
+    chiusura: Option<std::time::Instant>,
 }
 
 impl Finestra {
@@ -66,11 +68,32 @@ impl Finestra {
         window.set_visible(true);
         window.set_focus();
         zoo_log!("impostazioni: finestra aperta");
-        Some(Self { webview, window, ultimo: String::new() })
+        Some(Self { webview, window, ultimo: String::new(), chiusura: None })
     }
 
     pub fn id(&self) -> WindowId {
         self.window.id()
+    }
+
+    /// Chiusa con la X: la finestra sparisce subito, ma la WebView resta finché la pagina non ha
+    /// mandato quello che aveva in sospeso (un testo scritto e non ancora mandato) e poi
+    /// {"azione": "chiudi"} (Esito::ChiudiImpostazioni); se non risponde, `scaduta`
+    pub fn chiudi(&mut self) {
+        if self.chiusura.is_none() {
+            self.window.set_visible(false);
+            let _ = self.webview.evaluate_script(shared::JS_CHIUDI_IMPOSTAZIONI);
+            self.chiusura = Some(std::time::Instant::now());
+        }
+    }
+
+    /// si sta chiudendo (vedi `chiudi`)
+    pub fn in_chiusura(&self) -> bool {
+        self.chiusura.is_some()
+    }
+
+    /// chiusa da più di un secondo e mezzo senza risposta della pagina: va buttata via lo stesso
+    pub fn scaduta(&self) -> bool {
+        self.chiusura.is_some_and(|t| t.elapsed() > std::time::Duration::from_millis(1500))
     }
 
     /// già aperta: la si rimette davanti

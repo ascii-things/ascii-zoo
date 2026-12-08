@@ -681,15 +681,18 @@ impl App {
                 }
             }
             Esito::Esci => {
-                self.impostazioni = None;
+                self.butta_impostazioni();
                 self.salva.ferma(self.bus.as_ref(), "esco");
                 self.screens.clear();
                 self.tray = None;
                 *control_flow = ControlFlow::Exit;
             }
+            Esito::ChiudiImpostazioni => self.butta_impostazioni(),
             Esito::Impostazioni => match &self.impostazioni {
-                Some(f) => f.davanti(),
-                None => {
+                Some(f) if !f.in_chiusura() => f.davanti(),
+                _ => {
+                    // una che si sta chiudendo va via subito, e se ne apre una nuova
+                    self.butta_impostazioni();
                     let p = proxy.clone();
                     self.impostazioni = Finestra::apri(target, self.core.impostazioni_scure(), move |m| {
                         let _ = p.send_event(Evento::Impostazioni(m));
@@ -701,10 +704,24 @@ impl App {
         self.aggiorna_impostazioni(false);
     }
 
+    /// via la finestra delle impostazioni (e l'anteprima del cielo, se c'era)
+    fn butta_impostazioni(&mut self) {
+        if self.impostazioni.take().is_some() {
+            zoo_log!("impostazioni: finestra chiusa");
+            if let Some(js) = self.core.fine_anteprima() {
+                self.js(&js);
+            }
+        }
+    }
+
     /// manda lo stato alla finestra delle impostazioni, se è aperta (`sempre`: anche se non è
     /// cambiato), con le scelte dello screensaver (che qui ha il suo sottomenu)
     fn aggiorna_impostazioni(&mut self, sempre: bool) {
-        if let Some(f) = self.impostazioni.as_mut() {
+        if self.impostazioni.as_ref().is_some_and(|f| f.scaduta()) {
+            zoo_log!("impostazioni: la pagina non ha risposto alla chiusura");
+            self.butta_impostazioni();
+        }
+        if let Some(f) = self.impostazioni.as_mut().filter(|f| !f.in_chiusura()) {
             let mut stato = self.core.stato_impostazioni();
             stato["salvaschermo"] = self.salva.stato();
             f.aggiorna(&stato, sempre);
@@ -1575,13 +1592,12 @@ pub fn run() {
             }
             app.aggiorna_impostazioni(true);
         }
+        // chiusa con la X: prima la pagina manda quello che ha in sospeso (Finestra::chiudi)
         Event::WindowEvent { window_id, event: WindowEvent::CloseRequested, .. }
             if app.impostazioni.as_ref().is_some_and(|f| f.id() == window_id) =>
         {
-            app.impostazioni = None;
-            zoo_log!("impostazioni: finestra chiusa");
-            if let Some(js) = app.core.fine_anteprima() {
-                app.js(&js);
+            if let Some(f) = app.impostazioni.as_mut() {
+                f.chiudi();
             }
         }
         _ => {}

@@ -58,6 +58,11 @@ pub fn prova_impostazioni() -> Option<String> {
     std::env::var("ASCII_ZOO_IMPOSTAZIONI_PROVA").ok().filter(|v| !v.is_empty())
 }
 
+/// lo script che fa mandare alla pagina delle impostazioni quello che ha in sospeso (un testo
+/// scritto e non ancora mandato), e poi {"azione": "chiudi"}: la finestra si chiude dopo
+pub const JS_CHIUDI_IMPOSTAZIONI: &str =
+    "window.zooImpostazioniChiudi ? zooImpostazioniChiudi() : window.ipc.postMessage('{\"azione\":\"chiudi\"}')";
+
 /// lo script che dà lo stato alla pagina delle impostazioni
 pub fn js_stato_impostazioni(stato: &str) -> String {
     format!("window.zooImpostazioni && zooImpostazioni({stato})")
@@ -130,9 +135,7 @@ impl Core {
     /// Finita l'anteprima di un'altra ora (finestra chiusa): lo script che rimette l'ora vera
     /// (o quella delle prove, ASCII_ZOO_ORA)
     pub fn fine_anteprima(&mut self) -> Option<String> {
-        if !std::mem::take(&mut self.anteprima) {
-            return None;
-        }
+        self.anteprima.take()?;
         let ora = std::env::var("ASCII_ZOO_ORA").unwrap_or_default();
         Some(format!("window.zooSetting && zooSetting('oraFinta', {})", json!(ora)))
     }
@@ -434,13 +437,17 @@ impl Core {
                 let s = schermo_di(&self.schermi, v)?;
                 let chiave = v["chiave"].as_str()?;
                 let (chiave, _, scelte) = gruppi_orologio().into_iter().find(|g| g.0 == chiave)?;
+                // il valore prima di toccare la config: uno che non va non lascia niente
+                let valore = match &v["valore"] {
+                    Value::Null => None,
+                    x => Some(tra(scelte, x.as_str()?)?),
+                };
                 let sue = c.orologio_schermi.entry(s.clone()).or_default();
-                match &v["valore"] {
-                    Value::Null => {
+                match valore {
+                    None => {
                         sue.remove(chiave);
                     }
-                    x => {
-                        let valore = tra(scelte, x.as_str()?)?;
+                    Some(valore) => {
                         sue.insert(chiave.to_string(), valore.to_string());
                     }
                 }
@@ -532,7 +539,7 @@ impl Core {
     }
 
     /// Rimette le spunte e i testi del menu come dice la config (dopo un cambio dalla
-    /// finestra, o un valore rifiutato). Le voci che non cambiano restano come sono.
+    /// finestra, o un valore rifiutato). Le voci che non cambiano restano come sono (`spunta`).
     pub(super) fn segna_menu(&self) {
         let (m, c) = (&self.menus, &self.cfg);
         let bool_di = |k: &str| match k {
@@ -557,18 +564,13 @@ impl Core {
         };
         for (k, item) in spunte(m) {
             if let Some(b) = bool_di(k) {
-                if item.is_checked() != b {
-                    item.set_checked(b);
-                }
+                spunta(item, b);
             }
         }
         m.notifica.set_enabled(c.controlla_aggiornamenti);
         let segna = |voci: &[CheckMenuItem], scelta: &dyn Fn(usize) -> bool| {
             for (k, item) in voci.iter().enumerate() {
-                let b = scelta(k);
-                if item.is_checked() != b {
-                    item.set_checked(b);
-                }
+                spunta(item, scelta(k));
             }
         };
         // un valore che non è nella lista vale come quello di serie, come quando si fa il menu
@@ -581,10 +583,7 @@ impl Core {
         segna(&m.angoli, &|k| ANGOLI[k].0 == c.widget_angolo);
         segna(&m.pomodoro_durate, &|k| POMODORI[k].0 == c.pomodoro_lavoro && POMODORI[k].1 == c.pomodoro_pausa);
         for (id, item) in &m.nerd {
-            let b = c.widget_nerd.iter().any(|x| x == id);
-            if item.is_checked() != b {
-                item.set_checked(b);
-            }
+            spunta(item, c.widget_nerd.iter().any(|x| x == id));
         }
         let mut copia = c.clone();
         let attuali: Vec<String> = (0..OROLOGIO.len()).map(|g| orologio_cfg(&mut copia, g).clone()).collect();
@@ -592,10 +591,7 @@ impl Core {
             let attuale = &attuali[*g];
             let di_serie = if *g == 1 { "medio" } else { OROLOGIO[*g].1[0].0 };
             let attuale = if OROLOGIO[*g].1.iter().any(|s| s.0 == attuale) { attuale.as_str() } else { di_serie };
-            let b = OROLOGIO[*g].1[*k].0 == attuale;
-            if item.is_checked() != b {
-                item.set_checked(b);
-            }
+            spunta(item, OROLOGIO[*g].1[*k].0 == attuale);
         }
         for os in &m.orologio_schermi {
             let sue = c.orologio_schermi.get(&os.id);
@@ -611,9 +607,7 @@ impl Core {
         segna_rotazione(&m.rot_specie, &c.rotazione_escluse);
         for ss in &m.sfondo_schermi {
             let sua = c.rotazione_escluse_schermi.get(&ss.id);
-            if ss.rot_come.is_checked() != sua.is_none() {
-                ss.rot_come.set_checked(sua.is_none());
-            }
+            spunta(&ss.rot_come, sua.is_none());
             segna_rotazione(&ss.rot, sua.unwrap_or(&c.rotazione_escluse));
         }
         self.segna_foto();
@@ -650,11 +644,15 @@ impl Core {
             zoo_log!("impostazioni: anteprima del cielo {}", ora.unwrap_or("finita"));
             return match ora {
                 Some(o) => {
-                    self.anteprima = true;
+                    self.anteprima = Some(o.to_string());
                     Esito::Cambiato(Some(format!("window.zooSetting && zooSetting('oraFinta', {})", json!(o))))
                 }
                 None => self.fine_anteprima().map_or(Esito::Niente, |js| Esito::Cambiato(Some(js))),
             };
+        }
+        if azione == "chiudi" {
+            // la pagina ha mandato quello che aveva in sospeso: la finestra si può buttare via
+            return Esito::ChiudiImpostazioni;
         }
         if azione == "log" {
             // le prove automatiche: la pagina dice cosa fa
@@ -812,7 +810,7 @@ impl Core {
             },
             "salvaschermo": salvaschermo,
             "prova": prova_impostazioni(),
-            "anteprima": self.anteprima,
+            "anteprima": self.anteprima.is_some(),
             "avvio": m.avvio.is_checked(),
             "avvio_nome": m.avvio.text(),
             "cfg": cfg,

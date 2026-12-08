@@ -42,7 +42,7 @@ impl Core {
             foto_arrivo: Arrivo::Scelta,
             foto_cartella: None,
             foto_cambio: std::time::Instant::now(),
-            anteprima: false,
+            anteprima: None,
         };
         // la cartella delle foto: se c'è ancora, si riparte da lì (la foto di adesso resta finché
         // non è ora di cambiarla); se è sparita resta l'ultima foto
@@ -373,8 +373,9 @@ impl Core {
         v.push(self.js_puntatore());
         v.push(self.js_posto());
         v.push(self.js_ambiente());
-        // per le prove: Giorno e notte a un'altra ora (ASCII_ZOO_ORA=06:30 o "veloce")
-        if let Ok(ora) = std::env::var("ASCII_ZOO_ORA") {
+        // Giorno e notte a un'altra ora: l'anteprima della finestra delle impostazioni, se c'è,
+        // anche a una pagina ricaricata; se no per le prove ASCII_ZOO_ORA=06:30 o "veloce"
+        if let Some(ora) = self.anteprima.clone().or_else(|| std::env::var("ASCII_ZOO_ORA").ok()) {
             v.push(format!("window.zooSetting && zooSetting('oraFinta', {})", serde_json::to_string(&ora).unwrap_or_default()));
         }
         v.extend(self.js_schermo(schermo));
@@ -415,7 +416,7 @@ impl Core {
         let scelta = &self.cfg.widget_schermo;
         let esiste = self.schermi.iter().any(|s| &s.id == scelta) || scelta == TUTTI;
         for (id, item) in &self.menus.widget_schermi {
-            item.set_checked(if esiste { id == scelta } else { id == PRINCIPALE });
+            spunta(item, if esiste { id == scelta } else { id == PRINCIPALE });
         }
     }
 }

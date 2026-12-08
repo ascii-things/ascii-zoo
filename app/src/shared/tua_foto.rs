@@ -51,14 +51,21 @@ impl Core {
     pub(super) fn segna_foto(&self) {
         let m = &self.menus;
         let c = self.foto_cartella.as_ref();
-        m.foto_dove.set_text(match c {
+        let dove = match c {
             Some(c) => format!("Dalla cartella {}", c.dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()),
             None => "Una foto sola".to_string(),
-        });
-        m.foto_successiva.set_enabled(c.is_some());
+        };
+        if m.foto_dove.text() != dove {
+            m.foto_dove.set_text(dove);
+        }
+        if m.foto_successiva.is_enabled() != c.is_some() {
+            m.foto_successiva.set_enabled(c.is_some());
+        }
         for (item, (minuti, _)) in m.foto_ogni.iter().zip(FOTO_MINUTI.iter()) {
-            item.set_enabled(c.is_some());
-            item.set_checked(*minuti == self.cfg.foto_minuti);
+            if item.is_enabled() != c.is_some() {
+                item.set_enabled(c.is_some());
+            }
+            spunta(item, *minuti == self.cfg.foto_minuti);
         }
     }
 

@@ -348,14 +348,17 @@ impl App {
             }
             Esito::Salvaschermo => ascii_dreams::installa(),
             Esito::Impostazioni => match &self.impostazioni {
-                Some(f) => f.davanti(),
-                None => {
+                Some(f) if !f.in_chiusura() => f.davanti(),
+                _ => {
+                    // una che si sta chiudendo va via subito, e se ne apre una nuova
+                    self.butta_impostazioni();
                     self.impostazioni =
                         Finestra::apri(self.hinst, self.ctl, self.core.impostazioni_scure(), profilo_webview());
                 }
             },
+            Esito::ChiudiImpostazioni => self.butta_impostazioni(),
             Esito::Esci => unsafe {
-                self.impostazioni = None;
+                self.butta_impostazioni();
                 let _ = DestroyWindow(self.ctl);
             },
             Esito::Niente => {}
@@ -365,26 +368,37 @@ impl App {
 
     /// manda lo stato alla finestra delle impostazioni, se è aperta (`sempre`: anche se non è cambiato)
     fn aggiorna_impostazioni(&mut self, sempre: bool) {
-        if let Some(f) = self.impostazioni.as_mut() {
+        if let Some(f) = self.impostazioni.as_mut().filter(|f| !f.in_chiusura()) {
             f.aggiorna(&self.core.stato_impostazioni(), sempre);
         }
     }
 
-    /// la finestra delle impostazioni: chiusa con la X, o messaggi dalla pagina
+    /// La finestra delle impostazioni: chiusa con la X (la pagina manda prima quello che ha in
+    /// sospeso, vedi Finestra::chiudi), o messaggi dalla pagina. I messaggi si applicano tutti,
+    /// anche quelli arrivati mentre la finestra si chiudeva
     fn leggi_impostazioni(&mut self) {
         if finestra::chiusa() {
-            self.impostazioni = None;
-            if let Some(js) = self.core.fine_anteprima() {
-                self.js(&js);
+            if let Some(f) = self.impostazioni.as_mut() {
+                f.chiudi();
             }
         }
         for m in finestra::messaggi() {
-            if self.impostazioni.is_none() {
-                break;
-            }
             let e = self.core.dalla_finestra(&m);
             self.esito(e);
             self.aggiorna_impostazioni(true);
+        }
+        if self.impostazioni.as_ref().is_some_and(|f| f.scaduta()) {
+            zoo_log!("impostazioni: la pagina non ha risposto alla chiusura");
+            self.butta_impostazioni();
+        }
+    }
+
+    /// via la finestra delle impostazioni (e l'anteprima del cielo, se c'era)
+    fn butta_impostazioni(&mut self) {
+        if self.impostazioni.take().is_some() {
+            if let Some(js) = self.core.fine_anteprima() {
+                self.js(&js);
+            }
         }
     }
 

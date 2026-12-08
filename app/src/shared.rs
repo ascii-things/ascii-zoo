@@ -133,6 +133,8 @@ pub enum Esito {
     Ricarica,
     /// aprire la finestra delle impostazioni (o portarla davanti, se è già aperta)
     Impostazioni,
+    /// la pagina delle impostazioni ha mandato tutto: la finestra che si sta chiudendo va via
+    ChiudiImpostazioni,
     /// installare lo screensaver e aprire le sue impostazioni di sistema
     Salvaschermo,
     /// salvare una foto di ogni schermo (vedi `foto::scatta`)
@@ -189,8 +191,9 @@ pub struct Core {
     foto_cartella: Option<crate::foto_sfondo::Cartella>,
     /// quando cambiare la foto della cartella
     foto_cambio: std::time::Instant,
-    /// la finestra delle impostazioni mostra Giorno e notte a un'altra ora (vedi fine_anteprima)
-    anteprima: bool,
+    /// la finestra delle impostazioni mostra Giorno e notte a quest'ora ("07:30"; vedi
+    /// fine_anteprima): anche a una pagina ricaricata
+    anteprima: Option<String>,
 }
 
 /// millisecondi dall'epoch, come Date.now() nella pagina

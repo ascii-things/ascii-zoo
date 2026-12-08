@@ -546,7 +546,8 @@ if ($null -eq $c) { Esito $false "c'è la voce Impostazioni…" } else {
         Esito ([W]::GetForegroundWindow() -eq $fin) "la finestra delle impostazioni è in primo piano"
         Foto '9-finestra-impostazioni'
         [W]::PostMessage($fin, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null # WM_CLOSE
-        Start-Sleep -Seconds 2
+        # la pagina manda quello che ha in sospeso, poi la finestra va via (al massimo 1,5 s)
+        Start-Sleep -Seconds 3
         Esito (-not [W]::IsWindow($fin)) "chiusa, la finestra va via"
         Esito ($null -ne (Get-Process -Id $pid0 -ErrorAction SilentlyContinue)) "chiusa la finestra, l'app resta aperta"
     }

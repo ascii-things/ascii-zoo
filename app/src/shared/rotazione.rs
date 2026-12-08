@@ -47,11 +47,11 @@ impl Core {
     pub(super) fn segna_animale(&self) {
         let m = &self.menus;
         for (k, item) in m.animali.iter().enumerate() {
-            item.set_checked(k as u32 == self.cfg.animale);
+            spunta(item, k as u32 == self.cfg.animale);
         }
-        m.rot_spenta.set_checked(self.cfg.animale != 0);
+        spunta(&m.rot_spenta, self.cfg.animale != 0);
         for (item, (secondi, _)) in m.rot_tempi.iter().zip(INTERVALLI.iter()) {
-            item.set_checked(self.cfg.animale == 0 && *secondi == self.cfg.rotazione_secondi);
+            spunta(item, self.cfg.animale == 0 && *secondi == self.cfg.rotazione_secondi);
         }
     }
 
@@ -142,7 +142,7 @@ impl Core {
         for ss in &self.menus.sfondo_schermi {
             let attuale = self.cfg.animale_schermi.get(&ss.id).map(|a| *a as usize + 1).unwrap_or(0);
             for (j, v) in ss.voci.iter().enumerate() {
-                v.set_checked(j == attuale);
+                spunta(v, j == attuale);
             }
         }
     }

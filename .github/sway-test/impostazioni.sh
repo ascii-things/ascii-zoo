@@ -4,6 +4,8 @@
 # Con ASCII_ZOO_IMPOSTAZIONI_PROVA=tema la finestra si apre all'avvio e la pagina clicca da sola
 # Aspetto > Tema > Chiaro: il messaggio deve arrivare all'app, che lo salva in config.json. Poi
 # la finestra si chiude (come con la X): l'app resta aperta e la finestra va via.
+# Con =nota-in-sospeso la pagina scrive una nota senza mandarla: chiudendo la finestra deve
+# arrivare lo stesso (la pagina manda quello che ha in sospeso prima di andare via).
 set -u
 BIN=$(realpath "$1"); OUT=$(realpath -m "${2:-.}")
 mkdir -p "$OUT"
@@ -39,10 +41,23 @@ grep -q '"tema": *"chiaro"' "$C" || { male "config.json senza il tema chiaro"; c
 swaymsg -t get_tree | grep -q '"name": "Impostazioni di ASCII Zoo"' || male "sway non vede la finestra delle impostazioni"
 # chiusa da sway, come con la X
 swaymsg '[title="Impostazioni di ASCII Zoo"] kill' > /dev/null
-sleep 2
+sleep 3
 grep -q 'impostazioni: finestra chiusa' "$LOG" || male "la finestra chiusa non è stata buttata via"
 kill -0 $APP 2>/dev/null || male "chiudendo la finestra si è chiusa anche l'app"
 swaymsg -t get_tree | grep -q '"name": "Impostazioni di ASCII Zoo"' && male "la finestra delle impostazioni c'è ancora"
+kill $APP 2>/dev/null; sleep 1
+
+# una nota scritta e non ancora mandata: arriva chiudendo la finestra
+LOG2=$OUT/sway-impostazioni-nota.log
+ASCII_ZOO_LOG=1 ASCII_ZOO_IMPOSTAZIONI_PROVA=nota-in-sospeso "$BIN" > "$LOG2" 2>&1 &
+APP=$!
+for _ in $(seq 40); do grep -q 'nota scritta, non ancora mandata' "$LOG2" && break; sleep 0.5; done
+sleep 1
+swaymsg '[title="Impostazioni di ASCII Zoo"] kill' > /dev/null
+sleep 3
+grep impostazioni "$LOG2"
+grep -q '"nota": *"scritta e non salvata"' "$C" || { male "la nota scritta prima di chiudere la finestra si è persa"; cat "$C"; }
+grep -q 'impostazioni: finestra chiusa' "$LOG2" || male "dopo la nota, la finestra chiusa non è stata buttata via"
 kill $APP 2>/dev/null; sleep 1
 kill %1 2>/dev/null
 exit $errori
