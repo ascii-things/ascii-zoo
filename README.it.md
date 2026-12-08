@@ -173,7 +173,7 @@ Oltre agli animali si possono aggiungere **scene**: uno sfondo senza animali (pi
 
 C'è un esempio commentato in [`scene/lucciole.js`](scene/lucciole.js): lucciole sopra l'erba; uno più grande in [`scene/neve.js`](scene/neve.js): la neve che cade e si posa su un paesino di notte, con il vento e le finestre che si accendono. La prima riga `// nome: …` dà il nome nel menu (se manca, il nome del file); il file chiama `scena({ colori, init, tick, disegna })`. `w.put(colonna, riga, intensità, colore, alfa)` accende una cella; `this.c0` è il primo dei colori della scena; `hash2`, `clamp`, `lerp`, `TAU`, `rumore(x, y)` e `frattale(x, y, ottave)` (rumore morbido, per nuvole e onde) e `celle` sono già pronti.
 
-Anche gli animali e i paesaggi sono file: l'app li scrive nella sottocartella `di-serie` (riscritta a ogni avvio). Per cambiarne uno lo si copia nella cartella delle scene: con lo stesso nome (`koi.js`, `aurora.js`) prende il posto di quello di serie, con un nome nuovo (e una nuova riga `// nome:`) è uno sfondo in più nel menu; un animale copiato si comporta come quello da cui viene. I paesaggi sono scritti come le scene, `scena({...})`. I file degli animali sono scritti come il codice di [`wallpaper/index.html`](wallpaper/index.html): `SPECIES.push({...})` per l'animale, `SCENES.x = {...}` per il suo sfondo.
+Anche gli animali e i paesaggi sono file: l'app li scrive nella sottocartella `di-serie` (riscritta a ogni avvio). Per cambiarne uno lo si copia nella cartella delle scene: con lo stesso nome (`koi.js`, `aurora.js`) prende il posto di quello di serie, con un nome nuovo (e una nuova riga `// nome:`) è uno sfondo in più nel menu; un animale copiato si comporta come quello da cui viene. I paesaggi sono scritti come le scene, `scena({...})`. I file degli animali sono scritti come quelli di [`wallpaper/src/animali`](wallpaper/src/animali): `SPECIES.push({...})` per l'animale, `SCENES.x = {...}` per il suo sfondo.
 
 Le scene sono codice scritto da altri: nell'app la pagina dello sfondo non può usare la rete né aprire altre pagine, e una scena che va in errore smette di disegnare senza fermare il resto. Funzionano solo nel programma, non nella versione per il browser.
 
@@ -182,7 +182,9 @@ Le scene sono codice scritto da altri: nell'app la pagina dello sfondo non può 
 ```
 ascii-zoo/
 ├── wallpaper/               sfondo animato (anche pronto per Lively Wallpaper)
-│   ├── index.html           tutto in un file: motore, orologio, carattere incorporato
+│   ├── index.html           tutto in un file: motore, orologio, carattere incorporato (lo rifà unisci.sh)
+│   ├── src/                 i pezzi di index.html: motore/, animali/ (x.js e x.scena.js), paesaggi/, pagina/
+│   ├── unisci.sh            rimette insieme i pezzi in index.html e nella copia dell'app
 │   ├── LivelyInfo.json      descrizione del pacchetto per Lively
 │   ├── LivelyProperties.json  impostazioni in Lively (orologio al centro, neve durante le feste, tema)
 │   └── thumbnail.jpg        miniatura nella libreria di Lively

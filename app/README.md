@@ -170,9 +170,10 @@ Nel workflow:
   Niente mouse virtuale: in GNOME Shell senza schermo un movimento sopra le finestre X11 del
   programma vero blocca la shell.
 
-> Lo sfondo è una copia in `assets/`: dopo aver modificato `wallpaper/index.html`
-> (nella radice della repo) copialo in `assets/ascii-zoo-wallpaper.html` e ricompila.
-> La build su GitHub fallisce se le due copie sono diverse.
+> Lo sfondo è una copia in `assets/`. Si modifica un pezzo in `wallpaper/src/` (nella radice
+> della repo), poi `bash wallpaper/unisci.sh` rifà sia `wallpaper/index.html` sia
+> `assets/ascii-zoo-wallpaper.html`, e si ricompila. La build su GitHub fallisce se i due
+> file non sono quelli che vengono dai pezzi.
 
 ## Pubblicare una versione
 Exe e DMG delle Releases li compila GitHub Actions ([`../.github/workflows/build.yml`](../.github/workflows/build.yml)),
