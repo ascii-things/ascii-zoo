@@ -608,13 +608,18 @@ impl Core {
         }
         self.segna_foto();
         self.segna_widget_schermo();
-        // i testi
+        // i testi (solo quelli cambiati: su Linux ogni testo nuovo va al menu su D-Bus)
+        let testo = |item: &MenuItem, t: String| {
+            if item.text() != t {
+                item.set_text(t);
+            }
+        };
         for (item, s) in m.nomi.iter().zip(con_nome()) {
-            item.set_text(etichetta_nome(s.nome, c.nomi.get(s.id).map(String::as_str).unwrap_or("")));
+            testo(item, etichetta_nome(s.nome, c.nomi.get(s.id).map(String::as_str).unwrap_or("")));
         }
-        m.nota.set_text(etichetta_nota(&c.nota));
-        m.conto.set_text(etichetta_conto(c));
-        m.sveglia.set_text(etichetta_sveglia(c));
+        testo(&m.nota, etichetta_nota(&c.nota));
+        testo(&m.conto, etichetta_conto(c));
+        testo(&m.sveglia, etichetta_sveglia(c));
     }
 
     /// Un messaggio della finestra delle impostazioni (vedi in cima)
