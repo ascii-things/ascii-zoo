@@ -198,7 +198,12 @@ loro `.sha256`. Da quella Release in poi `install.sh` scarica il programma invec
 | File | Cosa contiene |
 |---|---|
 | `src/main.rs` | sceglie la parte per il sistema in uso |
-| `src/shared.rs` | parte comune: specie, menu dell'icona, impostazioni da mandare allo sfondo |
+| `src/shared.rs` | parte comune: Core (impostazioni e menu), Esito, schermi, log; il resto in `src/shared/` |
+| `src/shared/impostazioni.rs` | ogni cambio passa da `imposta(chiave, valore)` (dal menu e dalla finestra), lo stato per la finestra **Impostazioni…** e i suoi messaggi |
+| `src/shared/menu.rs`, `azioni.rs` | il menu dell'icona: come si costruisce, cosa fa ogni voce |
+| `src/shared/nucleo.rs`, `rotazione.rs`, `tua_foto.rs` | le impostazioni mandate alle pagine, il giro ogni ~2 s, lo sfondo di ogni schermo, La tua foto |
+| `src/shared/sfondi.rs`, `scelte.rs`, `pagina.rs` | sfondi di serie, le liste fisse delle scelte, la pagina dello sfondo (CSP) |
+| `src/finestra.rs`, `src/finestra_win.rs` | la finestra **Impostazioni…** (tao su Linux e macOS, Win32 su Windows) con la pagina `assets/impostazioni.html` |
 | `src/win.rs` | Windows: finestre e WebView per monitor, timer, cambi di schermo, clic sul desktop, margini della barra delle applicazioni |
 | `src/desktop.rs` | Windows: aggancio dietro le icone (WorkerW / Progman) |
 | `src/power.rs`, `src/dialog.rs` | Windows: batteria e schermo intero, finestrella dei nomi |

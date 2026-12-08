@@ -211,7 +211,7 @@ ascii-zoo/
 
 ### Con il programma in Rust (consigliato)
 
-La cartella `app/` contiene un programma che mette lo sfondo dietro le icone su tutti i monitor, senza bisogno di Lively. Si configura tutto dall'icona a forma di koi nell'area di notifica (vicino all'orologio di Windows), con un clic destro:
+La cartella `app/` contiene un programma che mette lo sfondo dietro le icone su tutti i monitor, senza bisogno di Lively. Si configura tutto dall'icona a forma di koi nell'area di notifica (vicino all'orologio di Windows), con un clic destro. **Impostazioni…**, in fondo al menu, apre una finestra con tutte le scelte divise per sezione (Sfondo, Orologio, Widget, Pomodoro, Aspetto, Sistema): interruttori, tendine e campi di testo al posto dei sottomenu e delle finestrelle (i nomi degli animali, la nota, il conto alla rovescia e la sveglia si scrivono lì). Con più schermi, in Sfondo e Orologio si sceglie se cambiare "Tutti gli schermi" o uno solo. Quello che cambi dalla finestra cambia anche nel menu, e viceversa. Le stesse scelte sono anche nel menu:
 
 - **Sfondo**: a rotazione oppure uno fisso, dal sottomenu **Animali** o **Paesaggi** (anche le [scene tue](#scene-tue)), e in **In rotazione** quali sfondi far girare. Con più monitor queste voci stanno in **Tutti gli schermi**, e ogni schermo ha un sottomenu uguale: uno sfondo diverso su ognuno (koi sul portatile, aurora sull'altro…) e, se vuoi, i suoi sfondi in rotazione;
 - **Rotazione**: ogni quanto cambia sfondo (o **Spenta**, per tenere quello di adesso);
