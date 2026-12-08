@@ -849,6 +849,9 @@ pub fn run() {
         APP.with(|a| {
             if let Some(app) = a.borrow_mut().as_mut() {
                 app.sync_hook();
+                if shared::prova_impostazioni().is_some() {
+                    app.esito(Esito::Impostazioni);
+                }
             }
         });
 

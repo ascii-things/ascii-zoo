@@ -1495,6 +1495,9 @@ pub fn run() {
                     .map_err(|e| eprintln!("ascii-zoo: icona nella barra non disponibile: {e}"))
                     .ok();
             }
+            if shared::prova_impostazioni().is_some() {
+                app.esito(Esito::Impostazioni, target, &proxy, control_flow);
+            }
             *control_flow = ControlFlow::WaitUntil(prossimo_giro());
         }
         Event::NewEvents(StartCause::ResumeTimeReached { .. }) => {

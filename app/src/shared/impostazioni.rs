@@ -51,6 +51,12 @@ pub fn fondo_impostazioni(scuro: bool) -> (u8, u8, u8, u8) {
     }
 }
 
+/// ASCII_ZOO_IMPOSTAZIONI_PROVA=tema (prove automatiche): la finestra si apre all'avvio e la
+/// pagina fa da sola un cambio con un clic sui suoi controlli (vedi provaCI in impostazioni.html)
+pub fn prova_impostazioni() -> Option<String> {
+    std::env::var("ASCII_ZOO_IMPOSTAZIONI_PROVA").ok().filter(|v| !v.is_empty())
+}
+
 /// lo script che dà lo stato alla pagina delle impostazioni
 pub fn js_stato_impostazioni(stato: &str) -> String {
     format!("window.zooImpostazioni && zooImpostazioni({stato})")
@@ -591,6 +597,11 @@ impl Core {
             return self.imposta(chiave, &v["valore"]);
         }
         let azione = v["azione"].as_str().unwrap_or("");
+        if azione == "log" {
+            // le prove automatiche: la pagina dice cosa fa
+            zoo_log!("impostazioni: dalla pagina: {}", v["testo"].as_str().unwrap_or(""));
+            return Esito::Niente;
+        }
         zoo_log!("impostazioni: dalla finestra azione {azione}");
         let m = &self.menus;
         // le azioni con una voce del menu fanno quello che fa la voce
@@ -738,6 +749,7 @@ impl Core {
                 "fine": pomodoro.get("fine").cloned().unwrap_or(Value::Null),
             },
             "salvaschermo": salvaschermo,
+            "prova": prova_impostazioni(),
             "avvio": m.avvio.is_checked(),
             "avvio_nome": m.avvio.text(),
             "cfg": cfg,

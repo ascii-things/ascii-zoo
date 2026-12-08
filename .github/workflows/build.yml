@@ -58,6 +58,36 @@ jobs:
         timeout-minutes: 3
         run: ./.github/windows-menu-test/notifica-test.ps1 -Exe app/target/release/ascii-zoo.exe -Out menu-test/notifica
 
+      # la finestra "Impostazioni…": si apre all'avvio (ASCII_ZOO_IMPOSTAZIONI_PROVA) e la pagina
+      # clicca da sola Aspetto > Tema > Chiaro; il messaggio arriva all'app, che lo salva
+      - name: Prova - la finestra delle impostazioni
+        if: ${{ !cancelled() }}
+        continue-on-error: ${{ startsWith(github.ref, 'refs/tags/') }}
+        shell: pwsh
+        timeout-minutes: 3
+        run: |
+          $cfg = Join-Path $env:APPDATA 'AsciiZoo'
+          New-Item -ItemType Directory -Force $cfg | Out-Null
+          Set-Content (Join-Path $cfg 'config.json') '{"tema": "scuro", "clic_desktop": false}'
+          New-Item -ItemType Directory -Force menu-test | Out-Null
+          $env:ASCII_ZOO_LOG = '1'
+          $env:ASCII_ZOO_IMPOSTAZIONI_PROVA = 'tema'
+          $p = Start-Process app\target\release\ascii-zoo.exe -PassThru -RedirectStandardError impostazioni-win.log
+          Start-Sleep 25
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $bmp.Save((Join-Path (Resolve-Path menu-test) 'impostazioni.png'))
+          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+          Start-Sleep 2
+          Get-Content impostazioni-win.log | Select-String 'impostazioni'
+          if (-not (Select-String -Path impostazioni-win.log -Pattern 'impostazioni: finestra aperta' -Quiet)) { Write-Error "la finestra delle impostazioni non si è aperta"; exit 1 }
+          if (-not (Select-String -Path impostazioni-win.log -Pattern 'dalla finestra tema = "chiaro"' -Quiet)) { Write-Error "il clic sulla pagina non è arrivato all'app"; exit 1 }
+          $c = Get-Content (Join-Path $cfg 'config.json') -Raw | ConvertFrom-Json
+          if ($c.tema -ne 'chiaro') { Write-Error "config.json: tema = $($c.tema) invece di chiaro"; exit 1 }
+          Remove-Item (Join-Path $cfg 'config.json')
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -457,6 +487,26 @@ jobs:
           fi
           kill "$pid"
 
+      # la finestra "Impostazioni…": si apre all'avvio (ASCII_ZOO_IMPOSTAZIONI_PROVA) e la pagina
+      # clicca da sola Aspetto > Tema > Chiaro; il messaggio arriva all'app, che lo salva
+      - name: Prova - la finestra delle impostazioni
+        if: ${{ !cancelled() }}
+        run: |
+          cfg="$HOME/Library/Application Support/AsciiZoo"
+          mkdir -p "$cfg"
+          echo '{"tema": "scuro", "clic_desktop": false}' > "$cfg/config.json"
+          ASCII_ZOO_LOG=1 ASCII_ZOO_IMPOSTAZIONI_PROVA=tema "build/ASCII Zoo.app/Contents/MacOS/ascii-zoo" 2> impostazioni-macos.log &
+          pid=$!
+          sleep 20
+          screencapture -x prova-impostazioni-macos.png || echo "::warning::screenshot non riuscito"
+          kill "$pid" || true
+          sleep 2
+          grep impostazioni impostazioni-macos.log || true
+          grep -q "impostazioni: finestra aperta" impostazioni-macos.log || { echo "::error::la finestra delle impostazioni non si è aperta"; exit 1; }
+          grep -q 'dalla finestra tema = "chiaro"' impostazioni-macos.log || { echo "::error::il clic sulla pagina non è arrivato all'app"; exit 1; }
+          grep -q '"tema": *"chiaro"' "$cfg/config.json" || { echo "::error::config.json senza il tema chiaro"; cat "$cfg/config.json"; exit 1; }
+          rm "$cfg/config.json"
+
       # scene tue: con la cartella delle scene l'app scrive un file per ogni animale di serie in
       # scene/di-serie (14 animali e 10 paesaggi), e lucciole.js è la voce 25 del menu Sfondo (dopo
       # "A rotazione", i 14 animali e i 10 paesaggi): nella foto l'erba con le lucciole. Il
@@ -584,7 +634,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: prova-macos
-          path: prova-macos.png
+          path: |
+            prova-macos.png
+            prova-impostazioni-macos.png
           if-no-files-found: warn
 
       - uses: actions/upload-artifact@v4
@@ -899,6 +951,9 @@ jobs:
           # La tua foto da una cartella (due immagini e un file che non è un'immagine), una ogni 6 secondi
           mkdir -p foto-prova && cp wallpaper/thumbnail.jpg docs/animals.png foto-prova/ && echo no > foto-prova/finta.jpg
           ASCII_ZOO_FOTO_PROVA=$PWD/foto-prova ASCII_ZOO_FOTO_OGNI_SECONDI=6 dbus-run-session -- bash .github/sway-test/run.sh dist/ascii-zoo-linux-x86_64/ascii-zoo prova-sway
+      - name: Prova - la finestra delle impostazioni
+        if: ${{ !cancelled() }}
+        run: dbus-run-session -- bash .github/sway-test/impostazioni.sh dist/ascii-zoo-linux-x86_64/ascii-zoo prova-sway
       - name: Prova - senza gtk-layer-shell nessuna finestra, solo l'icona
         if: ${{ !cancelled() }}
         run: |

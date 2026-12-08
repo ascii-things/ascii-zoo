@@ -680,6 +680,9 @@ pub fn run() {
                     .build()
                     .ok();
             }
+            if shared::prova_impostazioni().is_some() {
+                app.esito(Esito::Impostazioni, target, control_flow);
+            }
             *control_flow = ControlFlow::WaitUntil(Instant::now() + GIRO);
         }
         Event::NewEvents(StartCause::ResumeTimeReached { .. }) => {

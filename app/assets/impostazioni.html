@@ -1,1 +1,795 @@
-<!doctype html><title>x</title><script>window.zooImpostazioni=function(){}</script>
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Impostazioni di ASCII Zoo</title>
+<!--
+  La finestra "Impostazioni…" dell'app (app/src/shared/impostazioni.rs). L'app chiama
+  zooImpostazioni(stato) con tutto lo stato; la pagina manda un messaggio per ogni cambio
+  con window.ipc.postMessage: {"chiave": "tema", "valore": "chiaro"} oppure
+  {"azione": "scegli_foto"}. All'avvio manda {"azione": "pronta"}.
+  Aperta in un browser (senza l'app) mostra uno stato di prova e i cambi restano qui.
+-->
+<style>
+:root {
+  --fondo: #15171e;
+  --barra: #1b1e27;
+  --carta: #1f2330;
+  --carta-2: #262b3a;
+  --bordo: #303648;
+  --testo: #e8ebf3;
+  --tenue: #9aa3b8;
+  --debole: #6d7489;
+  --accento: #ff8f2e;
+  --accento-testo: #1a1206;
+  --acceso: #ff8f2e;
+  --ombra: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 8px 24px rgba(0, 0, 0, 0.18);
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", "Segoe UI Mono", Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", "Cantarell", "Ubuntu", "Noto Sans", "DejaVu Sans", sans-serif;
+  color-scheme: dark;
+}
+:root[data-tema="chiaro"] {
+  --fondo: #f6f6f9;
+  --barra: #ecedf3;
+  --carta: #ffffff;
+  --carta-2: #f2f3f8;
+  --bordo: #dcdfe8;
+  --testo: #1d2130;
+  --tenue: #5b6275;
+  --debole: #8a90a2;
+  --accento: #e0701a;
+  --accento-testo: #ffffff;
+  --acceso: #e0701a;
+  --ombra: 0 1px 2px rgba(20, 24, 40, 0.06), 0 6px 18px rgba(20, 24, 40, 0.05);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: light) {
+  :root[data-tema="auto"] {
+    --fondo: #f6f6f9;
+    --barra: #ecedf3;
+    --carta: #ffffff;
+    --carta-2: #f2f3f8;
+    --bordo: #dcdfe8;
+    --testo: #1d2130;
+    --tenue: #5b6275;
+    --debole: #8a90a2;
+    --accento: #e0701a;
+    --accento-testo: #ffffff;
+    --acceso: #e0701a;
+    --ombra: 0 1px 2px rgba(20, 24, 40, 0.06), 0 6px 18px rgba(20, 24, 40, 0.05);
+    color-scheme: light;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: var(--fondo);
+  color: var(--testo);
+  font: 14px/1.45 var(--sans);
+  display: flex;
+  overflow: hidden;
+  -webkit-user-select: none;
+  user-select: none;
+}
+input, textarea, select, button { font: inherit; color: inherit; }
+input[type="text"], input[type="date"], input[type="time"], textarea { -webkit-user-select: text; user-select: text; }
+
+/* ---- barra a sinistra ---- */
+nav {
+  width: 200px;
+  flex: none;
+  background: var(--barra);
+  border-right: 1px solid var(--bordo);
+  display: flex;
+  flex-direction: column;
+  padding: 18px 10px 12px;
+  gap: 2px;
+}
+.marchio {
+  font-family: var(--mono);
+  padding: 0 10px 16px;
+  line-height: 1.25;
+}
+.marchio b { display: block; font-size: 15px; letter-spacing: 0.02em; }
+.marchio span { color: var(--accento); font-size: 12px; white-space: pre; }
+nav button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  border: 0;
+  background: none;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  color: var(--tenue);
+}
+nav button:hover { background: var(--carta-2); color: var(--testo); }
+nav button[aria-current="true"] { background: var(--carta); color: var(--testo); box-shadow: var(--ombra); }
+nav button svg { width: 18px; height: 18px; flex: none; }
+nav .fondo-nav { margin-top: auto; padding: 10px; font-size: 12px; color: var(--debole); font-family: var(--mono); }
+
+/* ---- contenuto ---- */
+main {
+  flex: 1;
+  overflow-y: auto;
+  padding: 22px 28px 40px;
+}
+h1 { font-size: 20px; margin: 0 0 2px; font-weight: 650; }
+.sotto { color: var(--tenue); margin: 0 0 18px; }
+.carta {
+  background: var(--carta);
+  border: 1px solid var(--bordo);
+  border-radius: 12px;
+  box-shadow: var(--ombra);
+  margin: 0 0 14px;
+  padding: 4px 16px;
+  max-width: 820px;
+}
+.carta > h2 {
+  font-size: 12px;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--tenue);
+  margin: 12px 0 4px;
+}
+.riga {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 11px 0;
+  border-top: 1px solid var(--bordo);
+  min-height: 48px;
+}
+.carta > h2 + .riga, .carta > .riga:first-child { border-top: 0; }
+.riga.colonna { flex-direction: column; align-items: stretch; }
+.etichetta { min-width: 0; }
+.etichetta b { font-weight: 550; display: block; }
+.etichetta small { color: var(--tenue); display: block; font-size: 12.5px; }
+.spento { opacity: 0.45; pointer-events: none; }
+.nota-carta { color: var(--tenue); font-size: 12.5px; padding: 0 0 10px; }
+
+/* interruttore */
+.interruttore { position: relative; width: 40px; height: 22px; flex: none; }
+.interruttore input { opacity: 0; position: absolute; inset: 0; margin: 0; cursor: pointer; }
+.interruttore i {
+  position: absolute; inset: 0; border-radius: 11px; background: var(--bordo);
+  transition: background 0.15s; pointer-events: none;
+}
+.interruttore i::after {
+  content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%;
+  background: #fff; transition: transform 0.15s; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+}
+.interruttore input:checked + i { background: var(--acceso); }
+.interruttore input:checked + i::after { transform: translateX(18px); }
+.interruttore input:focus-visible + i { outline: 2px solid var(--accento); outline-offset: 2px; }
+
+/* segmenti */
+.segmenti { display: inline-flex; flex-wrap: wrap; background: var(--carta-2); border: 1px solid var(--bordo); border-radius: 9px; padding: 2px; gap: 2px; }
+.segmenti button {
+  border: 0; background: none; padding: 5px 11px; border-radius: 7px; cursor: pointer; color: var(--tenue); white-space: nowrap;
+}
+.segmenti button:hover { color: var(--testo); }
+.segmenti button[aria-pressed="true"] { background: var(--carta); color: var(--testo); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18); }
+:root[data-tema="chiaro"] .segmenti button[aria-pressed="true"] { background: #fff; }
+.mono { font-family: var(--mono); font-size: 12.5px; }
+
+/* tendina, testo, pulsanti */
+select, input[type="text"], input[type="date"], input[type="time"], textarea {
+  background: var(--carta-2);
+  border: 1px solid var(--bordo);
+  border-radius: 8px;
+  padding: 6px 9px;
+  min-height: 32px;
+  max-width: 100%;
+}
+select { min-width: 220px; cursor: pointer; }
+select:focus, input:focus, textarea:focus { outline: 2px solid var(--accento); outline-offset: 0; border-color: transparent; }
+textarea { width: 100%; min-height: 64px; resize: vertical; }
+.pulsanti { display: flex; flex-wrap: wrap; gap: 8px; }
+.pulsante {
+  border: 1px solid var(--bordo);
+  background: var(--carta-2);
+  border-radius: 8px;
+  padding: 6px 13px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.pulsante:hover { border-color: var(--tenue); }
+.pulsante.primo { background: var(--accento); border-color: var(--accento); color: var(--accento-testo); font-weight: 600; }
+.pulsante:disabled { opacity: 0.45; cursor: default; }
+
+/* schermi */
+.schermi { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; }
+.schermi button {
+  border: 1px solid var(--bordo); background: var(--carta); border-radius: 999px; padding: 5px 13px; cursor: pointer; color: var(--tenue);
+}
+.schermi button[aria-pressed="true"] { border-color: var(--accento); color: var(--testo); box-shadow: inset 0 0 0 1px var(--accento); }
+
+/* elenchi di spunte */
+.spunte { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 4px 14px; padding: 4px 0 12px; }
+.spunte label { display: flex; align-items: center; gap: 8px; padding: 3px 0; cursor: pointer; }
+.spunte input { accent-color: var(--acceso); width: 16px; height: 16px; margin: 0; }
+.gruppo-titolo { grid-column: 1 / -1; color: var(--debole); font-size: 12px; margin-top: 6px; }
+
+/* nomi */
+.nomi { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px 16px; padding: 6px 0 14px; }
+.nomi label { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.nomi input { width: 130px; }
+
+/* colori dell'orologio, angoli dei widget */
+.colori { display: flex; gap: 8px; flex-wrap: wrap; }
+.colori button {
+  display: flex; align-items: center; gap: 6px; border: 1px solid var(--bordo); background: var(--carta-2);
+  border-radius: 999px; padding: 4px 11px 4px 5px; cursor: pointer; color: var(--tenue);
+}
+.colori button i { width: 16px; height: 16px; border-radius: 50%; display: block; border: 1px solid rgba(0, 0, 0, 0.2); }
+.colori button[aria-pressed="true"] { color: var(--testo); border-color: var(--accento); box-shadow: inset 0 0 0 1px var(--accento); }
+.angoli { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; width: 170px; padding: 6px; border: 1px solid var(--bordo); border-radius: 10px; background: var(--carta-2); aspect-ratio: 16 / 10; }
+.angoli button { border: 1px dashed var(--bordo); background: none; border-radius: 6px; cursor: pointer; color: var(--debole); font-size: 11px; }
+.angoli button[aria-pressed="true"] { border: 1px solid var(--accento); background: var(--carta); color: var(--testo); }
+
+/* pomodoro */
+.tempo { font-family: var(--mono); font-size: 38px; letter-spacing: 0.04em; line-height: 1.1; }
+.stato-pomodoro { color: var(--tenue); }
+
+.avviso {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  background: color-mix(in srgb, var(--accento) 14%, var(--carta));
+  border: 1px solid color-mix(in srgb, var(--accento) 45%, var(--bordo));
+  border-radius: 12px; padding: 10px 14px; margin: 0 0 14px; max-width: 820px;
+}
+.vuoto { color: var(--debole); }
+@media (max-width: 700px) {
+  nav { width: 168px; }
+  main { padding: 18px 18px 32px; }
+  select { min-width: 160px; }
+}
+</style>
+</head>
+<body>
+<nav id="nav" aria-label="Sezioni">
+  <div class="marchio"><b>ASCII Zoo</b><span>&gt;&lt;(((º&gt;  ~</span></div>
+</nav>
+<main id="main" tabindex="-1"></main>
+<script>
+(function () {
+  'use strict';
+
+  /* ---- comunicazione con l'app ---- */
+  var nelProgramma = !!(window.ipc && window.ipc.postMessage);
+  function manda(obj) {
+    if (nelProgramma) window.ipc.postMessage(JSON.stringify(obj));
+    else prova(obj);
+  }
+  function imposta(chiave, valore) { manda({ chiave: chiave, valore: valore }); }
+  function azione(nome) { manda({ azione: nome }); }
+
+  var S = null;           // l'ultimo stato
+  var sezione = 'sfondo'; // la sezione aperta
+  var schermo = '';       // lo schermo scelto in Sfondo e Orologio ('' = tutti)
+  var aggiorna = [];      // chi rimette i valori dallo stato, senza ridisegnare
+  var forma = '';         // quello che decide cosa c'è nella pagina: se cambia si ridisegna
+
+  var SEZIONI = [
+    ['sfondo', 'Sfondo', 'Cosa si vede sul desktop, e cosa gira.', '#ff8a5c',
+      '<circle cx="5" cy="9" r="1.9"/><circle cx="9" cy="5.6" r="1.9"/><circle cx="15" cy="5.6" r="1.9"/><circle cx="19" cy="9" r="1.9"/><path d="M7.2 16.2c0-3 2.2-5.4 4.8-5.4s4.8 2.4 4.8 5.4c0 2-1.4 3.3-3 3.3-.7 0-1.2-.3-1.8-.3s-1.1.3-1.8.3c-1.6 0-3-1.3-3-3.3z"/>'],
+    ['orologio', 'Orologio', 'L\'ora e la data sullo sfondo, e la sveglia.', '#5ab8ff',
+      '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.4 2" fill="none" stroke="var(--barra)" stroke-width="2" stroke-linecap="round"/>'],
+    ['widget', 'Widget', 'Riquadri di testo sul desktop: nota, conto alla rovescia, statistiche.', '#a78bfa',
+      '<rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2" opacity=".75"/><rect x="3" y="13" width="8" height="8" rx="2" opacity=".75"/><rect x="13" y="13" width="8" height="8" rx="2"/>'],
+    ['pomodoro', 'Pomodoro', 'Lavoro e pause a tempo, sul desktop con i widget.', '#ff5a4f',
+      '<circle cx="12" cy="13.5" r="7.8"/><path d="M8.5 5.2h7M12 2.5v4" stroke="#4cd17a" stroke-width="2.2" stroke-linecap="round"/>'],
+    ['aspetto', 'Aspetto', 'Tema, fluidità e come reagiscono gli animali.', '#ffd257',
+      '<circle cx="12" cy="12" r="8.5" fill="#5b6cff"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z"/>'],
+    ['sistema', 'Sistema', 'Pause, avvio, aggiornamenti e screensaver.', '#94aacc',
+      '<path d="M10.3 2.5h3.4l.5 2.6 1.9.8 2.2-1.5 2.4 2.4-1.5 2.2.8 1.9 2.6.5v3.4l-2.6.5-.8 1.9 1.5 2.2-2.4 2.4-2.2-1.5-1.9.8-.5 2.6h-3.4l-.5-2.6-1.9-.8-2.2 1.5-2.4-2.4 1.5-2.2-.8-1.9-2.6-.5v-3.4l2.6-.5.8-1.9-1.5-2.2 2.4-2.4 2.2 1.5 1.9-.8z"/><circle cx="12" cy="12" r="3" fill="var(--barra)"/>']
+  ];
+
+  /* ---- piccoli aiuti per costruire la pagina ---- */
+  function el(tag, attr, figli) {
+    var e = document.createElement(tag);
+    if (attr) for (var k in attr) {
+      if (k === 'testo') e.textContent = attr[k];
+      else if (k === 'classe') e.className = attr[k];
+      else if (k.slice(0, 2) === 'on') e.addEventListener(k.slice(2), attr[k]);
+      else if (attr[k] !== undefined && attr[k] !== null && attr[k] !== false) e.setAttribute(k, attr[k] === true ? '' : attr[k]);
+    }
+    (figli || []).forEach(function (f) { if (f) e.appendChild(typeof f === 'string' ? document.createTextNode(f) : f); });
+    return e;
+  }
+  function svg(path, colore) {
+    var s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    s.setAttribute('viewBox', '0 0 24 24');
+    s.setAttribute('fill', colore);
+    s.setAttribute('aria-hidden', 'true');
+    s.innerHTML = path; // disegni fissi, scritti qui sopra
+    return s;
+  }
+  function carta(titolo, figli, nota) {
+    return el('section', { classe: 'carta' }, [titolo ? el('h2', { testo: titolo }) : null].concat(figli, nota ? [el('div', { classe: 'nota-carta', testo: nota })] : []));
+  }
+  function etichetta(titolo, spiega) {
+    return el('div', { classe: 'etichetta' }, [el('b', { testo: titolo }), spiega ? el('small', { testo: spiega }) : null]);
+  }
+  function riga(titolo, spiega, controllo, colonna) {
+    return el('div', { classe: 'riga' + (colonna ? ' colonna' : '') }, [etichetta(titolo, spiega), controllo]);
+  }
+  // un valore di cfg, o di quello che dice `leggi`
+  function leggiDa(leggi) { return typeof leggi === 'function' ? leggi(S) : S.cfg[leggi]; }
+  function spegni(nodo, quando) { aggiorna.push(function () { nodo.classList.toggle('spento', !!quando(S)); }); nodo.classList.toggle('spento', !!quando(S)); return nodo; }
+
+  function interruttore(chiave, leggi, cambia) {
+    var input = el('input', { type: 'checkbox', role: 'switch' });
+    input.addEventListener('change', function () {
+      if (cambia) cambia(input.checked); else imposta(chiave, input.checked);
+    });
+    var metti = function () { input.checked = !!leggiDa(leggi || chiave); };
+    aggiorna.push(metti); metti();
+    return el('label', { classe: 'interruttore' }, [input, el('i')]);
+  }
+  function segmenti(chiave, scelte, leggi, mono) {
+    var box = el('div', { classe: 'segmenti', role: 'group' });
+    var bottoni = scelte.map(function (s) {
+      var b = el('button', { type: 'button', classe: mono ? 'mono' : '', testo: s[1], onclick: function () { premi(s[0]); imposta(chiave, s[0]); } });
+      b._v = s[0];
+      box.appendChild(b);
+      return b;
+    });
+    function premi(v) { bottoni.forEach(function (b) { b.setAttribute('aria-pressed', String(b._v === v)); }); }
+    var metti = function () { premi(leggiDa(leggi || chiave)); };
+    aggiorna.push(metti); metti();
+    return box;
+  }
+  // scelte: [[valore, nome]] o gruppi {titolo, scelte}; il valore null va come "null"
+  function tendina(scelte, leggi, cambia) {
+    var sel = el('select');
+    function opzione(s) { var o = el('option', { value: JSON.stringify(s[0]), testo: s[1] }); return o; }
+    scelte.forEach(function (s) {
+      if (Array.isArray(s)) sel.appendChild(opzione(s));
+      else if (s.scelte.length) sel.appendChild(el('optgroup', { label: s.titolo }, s.scelte.map(opzione)));
+    });
+    sel.addEventListener('change', function () { cambia(JSON.parse(sel.value)); });
+    var metti = function () { if (document.activeElement !== sel) sel.value = JSON.stringify(leggiDa(leggi)); };
+    aggiorna.push(metti); metti();
+    return sel;
+  }
+  function pulsante(testo, fare, primo) {
+    return el('button', { type: 'button', classe: 'pulsante' + (primo ? ' primo' : ''), testo: testo, onclick: fare });
+  }
+  // un campo di testo che manda quando si preme Invio o si esce dal campo (se è cambiato)
+  function campo(leggi, manda, attr) {
+    var input = el('input', Object.assign({ type: 'text', spellcheck: 'false' }, attr || {}));
+    var visto = '';
+    function invia() { if (input.value !== visto) { visto = input.value; manda(input.value); } }
+    input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); invia(); input.blur(); } });
+    input.addEventListener('change', invia);
+    var metti = function () { var v = leggiDa(leggi) || ''; if (document.activeElement !== input || v !== visto) { if (document.activeElement !== input) input.value = v; visto = v; } };
+    aggiorna.push(metti); metti();
+    return input;
+  }
+
+  /* ---- gli sfondi ---- */
+  function gruppiSfondi(conRotazione, perSchermo) {
+    var animali = [], paesaggi = [], tue = [];
+    S.sfondi.forEach(function (s, i) {
+      var v = [i + 1, s.nome];
+      (!s.di_serie ? tue : s.paesaggio ? paesaggi : animali).push(v);
+    });
+    var prime = [];
+    if (perSchermo) prime.push([null, 'Come "Tutti gli schermi"']);
+    if (conRotazione) prime.push([0, 'A rotazione (cambia da solo)']);
+    return prime.concat([{ titolo: 'Animali', scelte: animali }, { titolo: 'Paesaggi', scelte: paesaggi }, { titolo: 'Scene tue', scelte: tue }]);
+  }
+  function elencoRotazione(leggiEscluse, manda, spento) {
+    var box = el('div', { classe: 'spunte' });
+    var spunte = [];
+    var titoli = { a: 'Animali', p: 'Paesaggi', t: 'Scene tue' }, ultimo = '';
+    S.sfondi.forEach(function (s) {
+      var g = !s.di_serie ? 't' : s.paesaggio ? 'p' : 'a';
+      if (g !== ultimo) { box.appendChild(el('div', { classe: 'gruppo-titolo', testo: titoli[g] })); ultimo = g; }
+      var c = el('input', { type: 'checkbox' });
+      c._id = s.id;
+      c.addEventListener('change', function () {
+        var escluse = spunte.filter(function (x) { return !x.checked; }).map(function (x) { return x._id; });
+        if (escluse.length === spunte.length) { c.checked = true; return; } // almeno uno resta
+        manda(escluse);
+      });
+      spunte.push(c);
+      box.appendChild(el('label', {}, [c, s.nome]));
+    });
+    var metti = function () {
+      var escluse = leggiEscluse(S) || [];
+      spunte.forEach(function (c) { c.checked = escluse.indexOf(c._id) < 0; });
+      box.classList.toggle('spento', !!(spento && spento(S)));
+    };
+    aggiorna.push(metti); metti();
+    return box;
+  }
+  function sceltaSchermo() {
+    if (S.schermi.length < 2) { schermo = ''; return null; }
+    if (schermo && !S.schermi.some(function (x) { return x.id === schermo; })) schermo = '';
+    var box = el('div', { classe: 'schermi', role: 'group', 'aria-label': 'Schermo' });
+    [{ id: '', nome: 'Tutti gli schermi' }].concat(S.schermi).forEach(function (x) {
+      box.appendChild(el('button', { type: 'button', 'aria-pressed': String(x.id === schermo), testo: x.nome, onclick: function () { schermo = x.id; disegna(); } }));
+    });
+    return box;
+  }
+
+  function pagSfondo(m) {
+    var scelta = sceltaSchermo();
+    if (scelta) m.appendChild(scelta);
+    if (!schermo) {
+      m.appendChild(carta('Cosa mostra', [
+        riga('Sfondo', 'A rotazione cambia da solo; oppure uno fisso.', tendina(gruppiSfondi(true, false), 'animale', function (v) { imposta('animale', v); })),
+        spegni(riga('Cambia sfondo', 'Ogni quanto, a rotazione.', tendina(S.scelte.intervalli, 'rotazione_secondi', function (v) { imposta('rotazione_secondi', v); })),
+          function (s) { return s.cfg.animale !== 0; })
+      ]));
+      m.appendChild(carta('In rotazione', [elencoRotazione(function (s) { return s.cfg.rotazione_escluse; }, function (l) { imposta('rotazione_escluse', l); })],
+        'Gli sfondi che girano "A rotazione". Almeno uno resta acceso.' + (S.schermi.length > 1 ? ' Valgono per gli schermi che non hanno una lista loro.' : '')));
+    } else {
+      var id = schermo;
+      var mio = function (s) { var a = s.cfg.animale_schermi[id]; return a === undefined ? null : a; };
+      var lista = function (s) { var l = s.cfg.rotazione_escluse_schermi[id]; return l === undefined ? null : l; };
+      m.appendChild(carta('Cosa mostra questo schermo', [
+        riga('Sfondo', null, tendina(gruppiSfondi(true, true), mio, function (v) { imposta('schermo_sfondo', { schermo: id, animale: v }); }))
+      ]));
+      m.appendChild(carta('In rotazione su questo schermo', [
+        riga('Come "Tutti gli schermi"', 'Spento: questo schermo ha la sua lista.', interruttore(null, function (s) { return lista(s) === null; }, function (on) {
+          imposta('schermo_rotazione', { schermo: id, escluse: on ? null : S.cfg.rotazione_escluse.slice() });
+        })),
+        elencoRotazione(function (s) { return lista(s) || s.cfg.rotazione_escluse; }, function (l) { imposta('schermo_rotazione', { schermo: id, escluse: l }); }, function (s) { return lista(s) === null; })
+      ]));
+    }
+    if (schermo) return; // la foto, i nomi e le scene valgono per tutti gli schermi
+    // la tua foto
+    var dove = el('small');
+    var successiva = pulsante('Foto successiva', function () { azione('foto_successiva'); });
+    aggiorna.push(function () {
+      dove.textContent = !S.foto.c_e ? 'Nessuna foto scelta.' : S.foto.cartella ? 'Dalla cartella ' + S.foto.cartella + '.' : 'Una foto sola.';
+      successiva.disabled = !S.foto.cartella;
+    });
+    aggiorna[aggiorna.length - 1]();
+    m.appendChild(carta('La tua foto', [
+      el('div', { classe: 'riga' }, [el('div', { classe: 'etichetta' }, [el('b', { testo: 'Una foto fatta di caratteri' }), dove]),
+        el('div', { classe: 'pulsanti' }, [pulsante('Scegli la foto…', function () { azione('scegli_foto'); }), pulsante('Scegli una cartella…', function () { azione('scegli_cartella'); }), successiva])]),
+      spegni(riga('Cambia foto', 'Con una cartella, le foto a turno.', tendina(S.scelte.foto_minuti, 'foto_minuti', function (v) { imposta('foto_minuti', v); })),
+        function (s) { return !s.foto.cartella; })
+    ]));
+    // nomi
+    var nomi = el('div', { classe: 'nomi' });
+    S.sfondi.forEach(function (s) {
+      if (s.nome_animale === null || s.nome_animale === undefined) return;
+      var input = campo(function (st) { var x = st.sfondi.filter(function (y) { return y.id === s.id; })[0]; return x ? x.nome_animale : ''; },
+        function (v) { imposta('nome', { id: s.id, nome: v }); }, { maxlength: '16', placeholder: 'nessun nome', 'aria-label': 'Nome per ' + s.nome });
+      nomi.appendChild(el('label', {}, [el('span', { testo: s.nome }), input]));
+    });
+    m.appendChild(carta('Nomi degli animali', [nomi], 'Il nome compare sopra l\'animale più grande. Vuoto: nessun nome.'));
+    m.appendChild(carta('Scene tue', [
+      riga('La cartella delle scene', 'File .js con paesaggi o animali tuoi; per vederne di nuovi si riapre ASCII Zoo.', pulsante('Apri la cartella…', function () { azione('apri_scene'); }))
+    ]));
+  }
+
+  /* ---- orologio ---- */
+  var COLORI = { bianco: '#e6e9f2', animale: 'linear-gradient(135deg,#ff8a5c,#5ab8ff)', ambra: '#ffc66e', verde: '#86f2a0', azzurro: '#7cc8ff' };
+  function gruppo(chiave) { return S.scelte.orologio.filter(function (g) { return g.chiave === chiave; })[0]; }
+  function pagOrologio(m) {
+    var scelta = sceltaSchermo();
+    if (scelta) m.appendChild(scelta);
+    if (!schermo) {
+      var colori = el('div', { classe: 'colori', role: 'group' });
+      var bc = gruppo('colore').scelte.map(function (s) {
+        var b = el('button', { type: 'button', onclick: function () { premi(s[0]); imposta('orologio_colore', s[0]); } }, [el('i', { style: 'background:' + (COLORI[s[0]] || '#888') }), s[1]]);
+        b._v = s[0]; colori.appendChild(b); return b;
+      });
+      function premi(v) { bc.forEach(function (b) { b.setAttribute('aria-pressed', String(b._v === v)); }); }
+      aggiorna.push(function () { premi(S.cfg.orologio_colore); }); premi(S.cfg.orologio_colore);
+      var aspetto = [
+        riga('Stile delle cifre', null, segmenti('orologio_stile', gruppo('stile').scelte)),
+        riga('Dimensione', null, segmenti('orologio_dimensione', gruppo('dimensione').scelte)),
+        riga('Posizione', null, segmenti('orologio_posizione', gruppo('posizione').scelte)),
+        riga('Colore', null, colori),
+        riga('Data sotto l\'ora', null, interruttore('orologio_data'))
+      ];
+      m.appendChild(carta(null, [riga('Mostra l\'orologio', 'Sette segmenti fatti con gli stessi caratteri degli animali.', interruttore('orologio'))]));
+      var c = carta('Aspetto', aspetto, S.schermi.length > 1 ? 'Valgono per gli schermi che non hanno una scelta loro. Anche lo screensaver usa queste.' : 'Anche lo screensaver usa queste.');
+      spegni(c, function (s) { return !s.cfg.orologio; });
+      m.appendChild(c);
+    } else {
+      var id = schermo;
+      var righe = S.scelte.orologio.map(function (g) {
+        var prima = g.chiave === 'fuso' ? 'Come il PC' : 'Come "Tutti gli schermi"';
+        var leggi = function (s) { var o = s.cfg.orologio_schermi[id]; return o && o[g.chiave] !== undefined ? o[g.chiave] : null; };
+        return riga(g.nome, g.chiave === 'fuso' ? 'L\'ora di un\'altra città, con il suo nome sotto.' : null,
+          tendina([[null, prima]].concat(g.scelte), leggi, function (v) { imposta('schermo_orologio', { schermo: id, chiave: g.chiave, valore: v }); }));
+      });
+      m.appendChild(carta('Orologio di questo schermo', righe));
+    }
+    if (schermo) return; // la sveglia è una sola, per tutti gli schermi
+    // sveglia
+    var ora = el('input', { type: 'time', step: '60', 'aria-label': 'Ora della sveglia' });
+    var testo = el('input', { type: 'text', maxlength: '40', placeholder: 'per cosa? (facoltativo)', 'aria-label': 'Per cosa' });
+    var stato = el('small');
+    var metti = function () {
+      if (document.activeElement !== ora) ora.value = S.cfg.sveglia || '';
+      if (document.activeElement !== testo) testo.value = S.cfg.sveglia_testo || '';
+      stato.textContent = S.cfg.sveglia ? 'Suona alle ' + S.cfg.sveglia + (S.cfg.sveglia_ogni ? ', ogni giorno.' : ', una volta.') : 'Spenta.';
+    };
+    aggiorna.push(metti); metti();
+    function salva() { imposta('sveglia', { ora: ora.value || '', testo: testo.value }); }
+    testo.addEventListener('keydown', function (e) { if (e.key === 'Enter') salva(); });
+    m.appendChild(carta('Sveglia', [
+      el('div', { classe: 'riga colonna' }, [el('div', { classe: 'etichetta' }, [el('b', { testo: 'A che ora, e per cosa' }), stato]),
+        el('div', { classe: 'pulsanti' }, [ora, testo, pulsante('Imposta', salva, true), pulsante('Spegni', function () { imposta('sveglia', { ora: '', testo: testo.value }); })])]),
+      riga('Ogni giorno', 'Spento: suona una volta, poi si spegne.', interruttore('sveglia_ogni'))
+    ], 'Per un minuto le cifre lampeggiano e partono onde; in più una notifica. Se il PC era spento, suona ancora se lo riaccendi entro 10 minuti.'));
+  }
+
+  /* ---- widget ---- */
+  function pagWidget(m) {
+    var nota = el('textarea', { maxlength: '200', placeholder: 'Una nota da tenere sul desktop', 'aria-label': 'Nota' });
+    var notaVista = '';
+    aggiorna.push(function () { if (document.activeElement !== nota) nota.value = S.cfg.nota; notaVista = S.cfg.nota; });
+    nota.value = notaVista = S.cfg.nota;
+    nota.addEventListener('change', function () { if (nota.value !== notaVista) imposta('nota', nota.value); });
+    var etich = el('input', { type: 'text', maxlength: '40', placeholder: 'per cosa? (es. esame)', 'aria-label': 'Per cosa' });
+    var data = el('input', { type: 'date', 'aria-label': 'Giorno' });
+    aggiorna.push(function () {
+      if (document.activeElement !== etich) etich.value = S.cfg.conto_etichetta;
+      if (document.activeElement !== data) data.value = S.cfg.conto_data;
+    });
+    etich.value = S.cfg.conto_etichetta; data.value = S.cfg.conto_data;
+    var nerd = el('div', { classe: 'spunte' });
+    var spunteNerd = S.scelte.nerd.map(function (v) {
+      var c = el('input', { type: 'checkbox' }); c._id = v[0];
+      c.addEventListener('change', function () { imposta('nerd', spunteNerd.filter(function (x) { return x.checked; }).map(function (x) { return x._id; })); });
+      nerd.appendChild(el('label', {}, [c, v[1]]));
+      return c;
+    });
+    var mettiNerd = function () { spunteNerd.forEach(function (c) { c.checked = S.cfg.nerd.indexOf(c._id) >= 0; }); };
+    aggiorna.push(mettiNerd); mettiNerd();
+    m.appendChild(carta('Riquadri', [
+      riga('Nota', 'Si salva quando esci dal campo.', nota, true),
+      el('div', { classe: 'riga' }, [etichetta('Conto alla rovescia', 'I giorni che mancano.'),
+        el('div', { classe: 'pulsanti' }, [etich, data, pulsante('Salva', function () { imposta('conto', { etichetta: etich.value, data: data.value }); }, true),
+          pulsante('Togli', function () { imposta('conto', { etichetta: etich.value, data: '' }); })])]),
+      riga('CPU, RAM e batteria', null, interruttore('statistiche')),
+      riga('In riproduzione', 'La musica che suona sul PC.', interruttore('musica')),
+      riga('Statistiche per nerd', null, el('span'), false),
+      nerd
+    ]));
+    var angoli = el('div', { classe: 'angoli', role: 'group', 'aria-label': 'Posizione' });
+    var ordine = ['alto-sinistra', 'alto-destra', 'basso-sinistra', 'basso-destra'];
+    var ba = ordine.map(function (v) {
+      var nome = S.scelte.angoli.filter(function (a) { return a[0] === v; })[0];
+      var b = el('button', { type: 'button', title: nome ? nome[1] : v, 'aria-label': nome ? nome[1] : v, testo: '▪', onclick: function () { imposta('widget_angolo', v); } });
+      b._v = v; angoli.appendChild(b); return b;
+    });
+    var mettiAngolo = function () { ba.forEach(function (b) { b.setAttribute('aria-pressed', String(b._v === S.cfg.widget_angolo)); }); };
+    aggiorna.push(mettiAngolo); mettiAngolo();
+    var schermi = [['', 'Schermo principale'], ['*', 'Tutti gli schermi']].concat(S.schermi.map(function (x) { return [x.id, x.nome]; }));
+    m.appendChild(carta('Aspetto e posizione', [
+      riga('Dimensione', null, segmenti('widget_dimensione', S.scelte.dimensioni)),
+      riga('Cornice', null, segmenti('widget_cornice', S.scelte.cornici, null, true)),
+      riga('Sfondo pieno dietro i riquadri', null, interruttore('widget_sfondo_pieno')),
+      riga('Posizione', null, angoli),
+      riga('Schermo', null, tendina(schermi, 'widget_schermo', function (v) { imposta('widget_schermo', v); }))
+    ]));
+  }
+
+  /* ---- pomodoro ---- */
+  var orologioPomodoro = 0;
+  function pagPomodoro(m) {
+    var tempo = el('div', { classe: 'tempo', testo: '--:--' });
+    var stato = el('div', { classe: 'stato-pomodoro' });
+    var avvia = pulsante('Avvia', function () { azione('pomodoro_avvia'); }, true);
+    var salta = pulsante('Salta fase', function () { azione('pomodoro_salta'); });
+    var ferma = pulsante('Ferma', function () { azione('pomodoro_ferma'); });
+    function scrivi() {
+      var p = S.pomodoro, ms = p.fine ? Math.max(0, p.fine - Date.now()) : null;
+      tempo.textContent = ms === null ? (p.attivo ? '··:··' : '--:--') : String(Math.floor(ms / 60000)).padStart(2, '0') + ':' + String(Math.floor(ms / 1000) % 60).padStart(2, '0');
+    }
+    var metti = function () { stato.textContent = S.pomodoro.stato; avvia.textContent = S.pomodoro.avvia; salta.disabled = ferma.disabled = !S.pomodoro.attivo; scrivi(); };
+    aggiorna.push(metti); metti();
+    clearInterval(orologioPomodoro);
+    orologioPomodoro = setInterval(function () { if (sezione === 'pomodoro' && S) scrivi(); }, 500);
+    m.appendChild(carta(null, [el('div', { classe: 'riga' }, [el('div', {}, [tempo, stato]), el('div', { classe: 'pulsanti' }, [avvia, salta, ferma])])]));
+    m.appendChild(carta('Durate', [
+      riga('Lavoro e pausa', null, segmenti('pomodoro_durate', S.scelte.pomodori)),
+      riga('Pausa lunga ogni 4 pomodori', null, interruttore('pomodoro_lunga'))
+    ], 'Si vede sul desktop dove ci sono i widget. Chiudendo ASCII Zoo il pomodoro si ferma.'));
+  }
+
+  /* ---- aspetto ---- */
+  function pagAspetto(m) {
+    m.appendChild(carta(null, [
+      riga('Tema', 'Il fondo dello sfondo e di questa finestra.', segmenti('tema', S.scelte.temi)),
+      riga('Fotogrammi al secondo', 'Meno fotogrammi, meno lavoro per il PC.', segmenti('fotogrammi', S.scelte.fotogrammi))
+    ]));
+    m.appendChild(carta('Animali', [
+      riga('Clic sul desktop agli animali', 'Un clic dove non ci sono icone: scappano, o arriva il topo, il formaggio…', interruttore('clic')),
+      riga('Gli animali notano il puntatore', null, interruttore('puntatore')),
+      riga('Koi nello stagno in carica', 'Con "A rotazione": quando il portatile è attaccato alla corrente.', interruttore('koi')),
+      riga('Neve durante le feste', 'Dal 1° dicembre al 6 gennaio.', interruttore('neve'))
+    ]));
+  }
+
+  /* ---- sistema ---- */
+  function pagSistema(m) {
+    if (S.versione_nuova) {
+      m.appendChild(el('div', { classe: 'avviso' }, [el('span', { testo: 'È uscita la versione ' + S.versione_nuova + '.' }), pulsante('Scaricala…', function () { azione('scarica_aggiornamento'); }, true)]));
+    }
+    m.appendChild(carta('Pause', [
+      riga('Pausa a batteria', null, interruttore('pausa_batteria')),
+      riga('Pausa con app a schermo intero', 'Giochi e video: lo sfondo si ferma.', interruttore('pausa_schermo_intero')),
+      riga('Pausa quando le finestre coprono il desktop', null, interruttore('pausa_coperto'))
+    ]));
+    m.appendChild(carta('Avvio e aggiornamenti', [
+      riga(S.avvio_nome, null, interruttore('avvio', function (s) { return s.avvio; })),
+      riga('Avvisa quando esce una versione nuova', 'Una volta al giorno chiede a GitHub qual è l\'ultima versione.', interruttore('aggiornamenti')),
+      spegni(riga('Avvisa anche con una notifica a ogni accensione', null, interruttore('notifica')), function (s) { return !s.cfg.aggiornamenti; })
+    ]));
+    var ss = S.salvaschermo;
+    if (ss && S.sistema === 'linux') {
+      m.appendChild(carta('Screensaver', [
+        riga('Parte dopo', 'Quando non usi il PC.', tendina(ss.minuti, 'salvaschermo_minuti', function (v) { imposta('salvaschermo_minuti', v); })),
+        riga('Scena', null, tendina(ss.scene, 'salvaschermo_scena', function (v) { imposta('salvaschermo_scena', v); })),
+        riga('Provalo', null, pulsante('Prova adesso', function () { azione('prova_salvaschermo'); }))
+      ]));
+    } else if (ss) {
+      m.appendChild(carta('Screensaver', [
+        riga('Scena', null, tendina(ss.scene, function (s) { return s.salvaschermo.scena; }, function (v) { imposta('salvaschermo_scena', v); })),
+        el('div', { classe: 'riga' }, [etichetta('Lo screensaver di ' + (S.sistema === 'macos' ? 'macOS' : 'Windows'), null),
+          el('div', { classe: 'pulsanti' }, [pulsante('Prova adesso', function () { azione('prova_salvaschermo'); }), pulsante('Attiva come screensaver…', function () { azione('salvaschermo'); })])])
+      ]));
+    }
+    m.appendChild(carta('Altro', [
+      el('div', { classe: 'riga' }, [etichetta('Sfondo', null), el('div', { classe: 'pulsanti' }, [
+        pulsante('Salva una foto dello sfondo', function () { azione('salva_foto'); }), pulsante('Ricarica sfondo', function () { azione('ricarica'); })])])
+    ]));
+  }
+
+  var PAGINE = { sfondo: pagSfondo, orologio: pagOrologio, widget: pagWidget, pomodoro: pagPomodoro, aspetto: pagAspetto, sistema: pagSistema };
+
+  /* ---- disegno ---- */
+  var nav = document.getElementById('nav'), main = document.getElementById('main'), versione = null;
+  var bottoniNav = SEZIONI.map(function (s) {
+    var b = el('button', { type: 'button', onclick: function () { sezione = s[0]; disegna(); main.scrollTop = 0; } }, [svg(s[4], s[3]), s[1]]);
+    nav.appendChild(b);
+    return b;
+  });
+  versione = el('div', { classe: 'fondo-nav' });
+  nav.appendChild(versione);
+
+  function disegna() {
+    if (!S) return;
+    var su = main.scrollTop;
+    aggiorna = [];
+    main.textContent = '';
+    var s = SEZIONI.filter(function (x) { return x[0] === sezione; })[0];
+    bottoniNav.forEach(function (b, i) { b.setAttribute('aria-current', String(SEZIONI[i][0] === sezione)); });
+    main.appendChild(el('h1', { testo: s[1] }));
+    main.appendChild(el('p', { classe: 'sotto', testo: s[2] }));
+    PAGINE[sezione](main);
+    versione.textContent = 'versione ' + S.versione;
+    main.scrollTop = su;
+    forma = formaDi(S);
+  }
+  // quello che cambia la pagina (non solo i valori): se cambia si ridisegna
+  function formaDi(s) {
+    return JSON.stringify([sezione, schermo, s.sistema, s.versione_nuova, s.schermi, s.sfondi.map(function (x) { return [x.id, x.nome, x.nome_animale === null]; }),
+      s.scelte, s.salvaschermo && [s.salvaschermo.minuti, s.salvaschermo.scene], s.avvio_nome]);
+  }
+
+  window.zooImpostazioni = function (stato) {
+    if (!stato || !stato.cfg) return;
+    S = stato;
+    document.documentElement.setAttribute('data-tema', stato.tema === 'chiaro' ? 'chiaro' : stato.tema === 'auto' ? 'auto' : 'scuro');
+    if (formaDi(S) !== forma) disegna();
+    else aggiorna.forEach(function (f) { f(); });
+    if (stato.prova && !provata) { provata = true; setTimeout(function () { provaCI(stato.prova); }, 1500); }
+  };
+
+  /* Prove automatiche (ASCII_ZOO_IMPOSTAZIONI_PROVA nell'app): la pagina fa da sola quello
+     che farebbe una persona, con un clic vero sui controlli. "tema": Aspetto > Tema > Chiaro */
+  var provata = false;
+  function provaCI(cosa) {
+    if (cosa !== 'tema') return;
+    sezione = 'aspetto'; disegna();
+    var b = Array.prototype.filter.call(main.querySelectorAll('.segmenti button'), function (x) { return x._v === 'chiaro'; })[0];
+    manda({ azione: 'log', testo: 'prova: Aspetto aperto, ' + (b ? 'clic su Chiaro' : 'Chiaro non c\'è') });
+    if (b) b.click();
+  }
+
+  // le scorciatoie: Ctrl/Cmd+W chiude (lo fa l'app con la X), i numeri cambiano sezione
+  document.addEventListener('keydown', function (e) {
+    if ((e.ctrlKey || e.metaKey) && e.key >= '1' && e.key <= String(SEZIONI.length)) {
+      sezione = SEZIONI[+e.key - 1][0]; disegna(); e.preventDefault();
+    }
+  });
+  document.addEventListener('contextmenu', function (e) {
+    if (!/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) e.preventDefault();
+  });
+
+  /* ---- senza l'app: uno stato di prova, e i cambi restano qui ---- */
+  function prova(msg) {
+    if (!S || !msg.chiave) return;
+    var c = S.cfg, v = msg.valore, k = msg.chiave;
+    if (k === 'schermo_sfondo') { if (v.animale === null) delete c.animale_schermi[v.schermo]; else c.animale_schermi[v.schermo] = v.animale; }
+    else if (k === 'schermo_rotazione') { if (v.escluse === null) delete c.rotazione_escluse_schermi[v.schermo]; else c.rotazione_escluse_schermi[v.schermo] = v.escluse; }
+    else if (k === 'schermo_orologio') { var o = c.orologio_schermi[v.schermo] = c.orologio_schermi[v.schermo] || {}; if (v.valore === null) delete o[v.chiave]; else o[v.chiave] = v.valore; }
+    else if (k === 'nome') { S.sfondi.forEach(function (x) { if (x.id === v.id) x.nome_animale = v.nome; }); }
+    else if (k === 'conto') { c.conto_etichetta = v.etichetta; c.conto_data = v.data; }
+    else if (k === 'sveglia') { c.sveglia = v.ora; c.sveglia_testo = v.testo; }
+    else if (k === 'avvio') S.avvio = v;
+    else if (k === 'rotazione_secondi') { c.rotazione_secondi = v; c.animale = 0; }
+    else if (k === 'tema') { c.tema = v; S.tema = v === 'sistema' ? 'auto' : v; }
+    else c[k] = v;
+    var s = JSON.parse(JSON.stringify(S));
+    setTimeout(function () { window.zooImpostazioni(s); }, 30);
+  }
+  function statoDiProva() {
+    var nomi = ['Farfalle', 'Meduse', 'Libellule', 'Koi', 'Rane', 'Aironi', 'Granchi', 'Cavalli', 'Anatre', 'Gatti', 'Topi', 'Uccellini', 'Api', 'Cani'];
+    var paes = ['Stelle', 'Pioggia', 'Falò', 'Aurora', 'Gioco della vita', 'Mare di notte', 'Inverno', 'La tua foto', 'Giorno e notte', 'Città di notte'];
+    var sfondi = nomi.map(function (n) { return { id: n.toLowerCase(), nome: n, paesaggio: false, di_serie: true, nome_animale: n === 'Gatti' ? 'Micio' : '' }; })
+      .concat(paes.map(function (n, i) { return { id: 'p' + i, nome: n, paesaggio: true, di_serie: true, nome_animale: null }; }))
+      .concat([{ id: 'lucciole', nome: 'Lucciole', paesaggio: true, di_serie: false, nome_animale: null }]);
+    var qs = location.search;
+    return {
+      sistema: /sistema=linux/.test(qs) ? 'linux' : /sistema=macos/.test(qs) ? 'macos' : 'windows', versione: '0.14.0', tema: /tema=chiaro/.test(qs) ? 'chiaro' : 'scuro',
+      versione_nuova: /nuova/.test(qs) ? '0.15.0' : null,
+      schermi: /schermi=2/.test(qs) ? [{ id: 'DISPLAY1', nome: 'Schermo 1, principale (2560×1600)' }, { id: 'DISPLAY2', nome: 'Schermo 2 (1920×1080)' }] : [{ id: 'DISPLAY1', nome: 'Schermo 1, principale (2560×1600)' }],
+      sfondi: sfondi,
+      scelte: {
+        intervalli: [[30, 'Ogni 30 secondi'], [60, 'Ogni minuto'], [120, 'Ogni 2 minuti'], [300, 'Ogni 5 minuti'], [600, 'Ogni 10 minuti'], [1800, 'Ogni 30 minuti'], [3600, 'Ogni ora']],
+        temi: [['scuro', 'Scuro'], ['chiaro', 'Chiaro'], ['sistema', 'Come il sistema']],
+        fotogrammi: [[30, '30 (più fluido)'], [20, '20'], [15, '15 (più leggero)']],
+        dimensioni: [['piccoli', 'Piccoli'], ['normali', 'Normali'], ['grandi', 'Grandi']],
+        cornici: [['ascii', '+-- ASCII --+'], ['linee', '┌── Linee ──┐'], ['arrotondata', '╭── Arrotondata ──╮']],
+        angoli: [['basso-destra', 'In basso a destra'], ['basso-sinistra', 'In basso a sinistra'], ['alto-destra', 'In alto a destra'], ['alto-sinistra', 'In alto a sinistra']],
+        foto_minuti: [[5, 'Ogni 5 minuti'], [15, 'Ogni 15 minuti'], [30, 'Ogni 30 minuti'], [60, 'Ogni ora'], [1440, 'Ogni giorno']],
+        pomodori: [[25, '25 min di lavoro, 5 di pausa'], [50, '50 min di lavoro, 10 di pausa']],
+        orologio: [
+          { chiave: 'mostra', nome: 'Mostra l\'orologio', scelte: [['si', 'Sì'], ['no', 'No']] },
+          { chiave: 'stile', nome: 'Stile delle cifre', scelte: [['segmenti', 'Sette segmenti'], ['sottile', 'Sottile'], ['grassetto', 'Grassetto'], ['pixel', 'Pixel (a puntini)']] },
+          { chiave: 'dimensione', nome: 'Dimensione', scelte: [['piccolo', 'Piccolo'], ['medio', 'Medio'], ['grande', 'Grande']] },
+          { chiave: 'posizione', nome: 'Posizione', scelte: [['centro', 'Al centro'], ['alto', 'In alto'], ['basso', 'In basso']] },
+          { chiave: 'colore', nome: 'Colore', scelte: [['bianco', 'Bianco'], ['animale', 'Come l\'animale'], ['ambra', 'Ambra'], ['verde', 'Verde'], ['azzurro', 'Azzurro']] },
+          { chiave: 'data', nome: 'Data sotto l\'ora', scelte: [['si', 'Sì'], ['no', 'No']] },
+          { chiave: 'fuso', nome: 'Fuso orario', scelte: [['America/New_York', 'New York'], ['Europe/London', 'Londra'], ['Asia/Tokyo', 'Tokyo']] }
+        ],
+        nerd: [['core', 'CPU per core'], ['frequenza', 'Frequenza della CPU'], ['memoria', 'Memoria'], ['gpu', 'GPU'], ['rete', 'Rete'], ['disco', 'Disco'], ['acceso', 'Acceso da']]
+      },
+      foto: { c_e: true, posizione: 22, cartella: 'Vacanze' },
+      pomodoro: /pomodoro/.test(qs) ? { stato: 'Lavoro: ancora 18 min', avvia: 'Pausa', attivo: true, fine: Date.now() + 17.6 * 60000 } : { stato: 'Fermo', avvia: 'Avvia', attivo: false, fine: null },
+      salvaschermo: /sistema=linux/.test(qs) ? { minuti: [[0, 'Mai'], [5, 'Dopo 5 minuti'], [10, 'Dopo 10 minuti']], scene: [['rotazione', 'Tutte, una dopo l\'altra'], ['stelle', 'Stelle']] }
+        : { scene: [['rotazione', 'Tutte, una dopo l\'altra'], ['stelle', 'Stelle'], ['pioggia', 'Pioggia']], scena: 'rotazione' },
+      avvio: true, avvio_nome: /sistema=windows|^$/.test(qs) || !/sistema=/.test(qs) ? 'Avvia con Windows' : 'Apri al login',
+      cfg: {
+        animale: 0, rotazione_secondi: 120, rotazione_escluse: ['meduse'], animale_schermi: {}, rotazione_escluse_schermi: {},
+        nota: 'Comprare il latte', conto_data: '2026-12-25', conto_etichetta: 'Natale', statistiche: true, nerd: ['core'], musica: false,
+        widget_dimensione: 'normali', widget_cornice: 'ascii', widget_sfondo_pieno: false, widget_angolo: 'basso-destra', widget_schermo: '',
+        pomodoro_durate: 25, pomodoro_lunga: true, clic: true, puntatore: true, orologio: true, orologio_stile: 'segmenti', orologio_dimensione: 'medio',
+        orologio_posizione: 'centro', orologio_colore: 'bianco', orologio_data: true, orologio_schermi: {}, sveglia: '07:30', sveglia_testo: 'riunione',
+        sveglia_ogni: false, foto_minuti: 15, neve: true, koi: true, tema: 'scuro', fotogrammi: 30, pausa_batteria: true, pausa_schermo_intero: true,
+        pausa_coperto: true, aggiornamenti: true, notifica: true, salvaschermo_minuti: 5, salvaschermo_scena: 'rotazione'
+      }
+    };
+  }
+  if (nelProgramma) {
+    manda({ azione: 'pronta' });
+  } else {
+    var q = /[?&]sezione=([a-z]+)/.exec(location.search);
+    if (q && PAGINE[q[1]]) sezione = q[1];
+    var qs2 = /[?&]schermo=([A-Z0-9]+)/.exec(location.search);
+    window.zooImpostazioni(statoDiProva());
+    if (qs2) { schermo = qs2[1]; disegna(); }
+  }
+})();
+</script>
+</body>
+</html>
