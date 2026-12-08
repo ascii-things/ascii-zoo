@@ -122,6 +122,20 @@ pub struct Config {
     pub sveglia_testo: String,
     pub sveglia_ogni_giorno: bool,
     pub sveglia_suonata: u64,
+    /// dove sei, per il sole e la luna di Giorno e notte e di Città di notte: None = lo si
+    /// indovina dal fuso orario del PC (come prima)
+    pub posto: Option<Posto>,
+}
+
+/// un posto sulla Terra scelto a mano (finestra Impostazioni… > Sfondo > Giorno e notte)
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+pub struct Posto {
+    /// gradi: latitudine (-90..90, nord positiva) e longitudine (-180..180, est positiva)
+    pub lat: f64,
+    pub lon: f64,
+    /// il nome della città, o vuoto per delle coordinate scritte a mano
+    #[serde(default)]
+    pub nome: String,
 }
 
 impl Default for Config {
@@ -178,6 +192,7 @@ impl Default for Config {
             sveglia_testo: String::new(),
             sveglia_ogni_giorno: false,
             sveglia_suonata: 0,
+            posto: None,
         }
     }
 }

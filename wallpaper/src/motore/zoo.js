@@ -296,6 +296,14 @@
     return d;
   };
 
+  // Dove sei, per il sole e la luna (Giorno e notte, Città di notte): [latitudine, longitudine]
+  // scelti nell'app, o null = dal fuso orario del PC (vedi posto() di Giorno e notte)
+  Zoo.prototype.setPosto = function (p) {
+    var ok = Array.isArray(p) && p.length === 2 && isFinite(p[0]) && isFinite(p[1]) &&
+      Math.abs(+p[0]) <= 90 && Math.abs(+p[1]) <= 180;
+    this.postoScelto = ok ? [+p[0], +p[1]] : null;
+  };
+
   // dimentica cosa c'è sul canvas: al prossimo fotogramma si ridisegna tutto
   Zoo.prototype.invalidate = function () {
     if (!this.shown) return;

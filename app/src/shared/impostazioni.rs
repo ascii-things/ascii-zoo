@@ -114,6 +114,22 @@ impl Core {
         self.tema_pagina != "chiaro"
     }
 
+    /// il posto scelto per Giorno e notte e Città di notte ([lat, lon], o null = dal fuso del PC)
+    pub fn js_posto(&self) -> String {
+        let v = self.cfg.posto.as_ref().map_or(Value::Null, |p| json!([p.lat, p.lon]));
+        format!("window.zooSetting && zooSetting('posto', {v})")
+    }
+
+    /// Finita l'anteprima di un'altra ora (finestra chiusa): lo script che rimette l'ora vera
+    /// (o quella delle prove, ASCII_ZOO_ORA)
+    pub fn fine_anteprima(&mut self) -> Option<String> {
+        if !std::mem::take(&mut self.anteprima) {
+            return None;
+        }
+        let ora = std::env::var("ASCII_ZOO_ORA").unwrap_or_default();
+        Some(format!("window.zooSetting && zooSetting('oraFinta', {})", json!(ora)))
+    }
+
     /// Il valore di una voce del menu con una spunta o una scelta: (chiave, valore) per
     /// `imposta`. Le voci con una spunta sono già cambiate quando arriva il clic.
     pub(super) fn da_voce(&self, id: &str) -> Option<(&'static str, Value)> {
@@ -451,6 +467,20 @@ impl Core {
                 self.metti_sveglia(minuti, testo);
                 Esito::Niente
             }
+            "posto" => {
+                c.posto = match v {
+                    Value::Null => None,
+                    p => {
+                        let (lat, lon) = (p["lat"].as_f64()?, p["lon"].as_f64()?);
+                        if !(-90.0..=90.0).contains(&lat) || !(-180.0..=180.0).contains(&lon) {
+                            return None;
+                        }
+                        let nome = pulisci_testo(p["nome"].as_str().unwrap_or(""), ETICHETTA_MAX);
+                        Some(crate::config::Posto { lat, lon, nome })
+                    }
+                };
+                Esito::Cambiato(Some(self.js_posto()))
+            }
             #[cfg(any(windows, target_os = "macos"))]
             "salvaschermo_scena" => {
                 let id = testo?;
@@ -597,6 +627,19 @@ impl Core {
             return self.imposta(chiave, &v["valore"]);
         }
         let azione = v["azione"].as_str().unwrap_or("");
+        if azione == "anteprima" {
+            // Giorno e notte e Città di notte a un'altra ora, finché si muove il cursore
+            // (non si salva: alla chiusura della finestra torna l'ora vera)
+            let ora = v["ora"].as_str().filter(|o| crate::sveglia::leggi(o).is_some());
+            zoo_log!("impostazioni: anteprima del cielo {}", ora.unwrap_or("finita"));
+            return match ora {
+                Some(o) => {
+                    self.anteprima = true;
+                    Esito::Cambiato(Some(format!("window.zooSetting && zooSetting('oraFinta', {})", json!(o))))
+                }
+                None => self.fine_anteprima().map_or(Esito::Niente, |js| Esito::Cambiato(Some(js))),
+            };
+        }
         if azione == "log" {
             // le prove automatiche: la pagina dice cosa fa
             zoo_log!("impostazioni: dalla pagina: {}", v["testo"].as_str().unwrap_or(""));
@@ -714,6 +757,7 @@ impl Core {
             "aggiornamenti": c.controlla_aggiornamenti,
             "notifica": c.notifica_aggiornamenti,
             "salvaschermo_minuti": c.salvaschermo_minuti,
+            "posto": c.posto,
             "salvaschermo_scena": c.salvaschermo_scena,
         });
         let scelte = json!({
@@ -750,6 +794,7 @@ impl Core {
             },
             "salvaschermo": salvaschermo,
             "prova": prova_impostazioni(),
+            "anteprima": self.anteprima,
             "avvio": m.avvio.is_checked(),
             "avvio_nome": m.avvio.text(),
             "cfg": cfg,

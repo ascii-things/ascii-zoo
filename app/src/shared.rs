@@ -189,6 +189,8 @@ pub struct Core {
     foto_cartella: Option<crate::foto_sfondo::Cartella>,
     /// quando cambiare la foto della cartella
     foto_cambio: std::time::Instant,
+    /// la finestra delle impostazioni mostra Giorno e notte a un'altra ora (vedi fine_anteprima)
+    anteprima: bool,
 }
 
 /// millisecondi dall'epoch, come Date.now() nella pagina

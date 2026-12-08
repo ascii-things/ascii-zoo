@@ -2,16 +2,19 @@
   // Giorno e notte: il cielo di adesso. Il sole è dove è davvero a quest'ora (giorno
   // dell'anno e ora del PC), con il suo arco della giornata puntinato: di notte le stelle e la
   // luna con la sua fase, poi l'ora blu, l'alba dalla parte di sinistra, il giorno con le
-  // nuvole, il tramonto a destra. Il posto sulla Terra si indovina dal fuso orario del PC
-  // (approssimato: per le città della tabella le loro coordinate, se no la longitudine del
-  // fuso e una latitudine di massima), senza internet.
+  // nuvole, il tramonto a destra. Il posto sulla Terra è quello scelto nell'app (finestra
+  // Impostazioni…), se no lo si indovina dal fuso orario del PC (approssimato: per le città
+  // della tabella le loro coordinate, se no la longitudine del fuso e una latitudine di
+  // massima), senza internet. Con il sole basso, poco sopra l'orizzonte, l'ora d'oro: il cielo
+  // vicino all'orizzonte e le creste delle colline dalla parte del sole si fanno dorati.
   scena({
     id: 'giorno', nome: 'Giorno e notte',
     colori: ['#0e1430', '#243a74', '#3f7fcc', '#9cc9ee', '#ff9c52', '#ff6f8c', '#e2483c', '#fff2b0',
              '#ffd257', '#e6e9f2', '#dce6ff', '#3f6e4a', '#2a4a32', '#e2e6ef', '#a3afd2', '#4b5878'],
     puntino: '#ffd257',
     // dove siamo: [latitudine, longitudine] in gradi
-    posto: function () {
+    posto: function (w) {
+      if (w && w.postoScelto) return w.postoScelto.slice();
       // città: [latitudine, longitudine]; le altre dal fuso
       var citta = {
         'Europe/Rome': [41.9, 12.5], 'Europe/Madrid': [40.4, -3.7], 'Europe/Paris': [48.9, 2.3], 'Europe/London': [51.5, -0.1],
@@ -65,11 +68,14 @@
         s.vicini.push(Math.floor(w.rows * (0.84 + (frattale(x * 0.035, 9, 3) - 0.5) * 0.12)));
       }
       for (k = 0; k < 5; k++) s.nuvole.push({ x: w.rnd() * w.cols, y: w.rows * (0.1 + 0.3 * w.rnd()), l: 8 + 14 * w.rnd(), v: 0.4 + 0.6 * w.rnd() });
-      s.posto = this.posto();
+      s.posto = this.posto(w);
+      s.postoDa = w.postoScelto || null;
       return s;
     },
     tick: function (w, dt, t, s) {
       var d = w.oraCielo ? w.oraCielo() : new Date();
+      // un altro posto scelto nell'app
+      if ((w.postoScelto || null) !== s.postoDa) { s.posto = this.posto(w); s.postoDa = w.postoScelto || null; }
       s.sole = this.sole(d, s.posto[0], s.posto[1]);
       s.luna = this.luna(d);
       for (var k = 0; k < s.nuvole.length; k++) {
@@ -105,6 +111,8 @@
       };
       // il cielo: notte (sotto -12°), ora blu (-12..-4), alba o tramonto (-4..6), giorno
       var notte = clamp((-a - 4) / 8, 0, 1), giorno = clamp((a - 2) / 10, 0, 1), rosso = clamp(1 - Math.abs(a) / 9, 0, 1);
+      // l'ora d'oro: il sole tra poco sotto l'orizzonte e 8° sopra, al massimo a 3°
+      var oro = a > -1 ? clamp(1 - Math.abs(a - 3) / 5, 0, 1) : 0;
       for (x = 0; x < W; x++) {
         var orizzonte = s.colli[x], lato = mattina ? 1 - x / W : x / W; // il bagliore dalla parte del sole
         for (y = 0; y < orizzonte; y++) {
@@ -115,8 +123,14 @@
           else {
             // crepuscolo: in alto blu, vicino all'orizzonte i colori dell'alba o del tramonto
             var caldo = rosso * h * h * (0.4 + 0.6 * lato);
-            col = caldo > 0.45 ? (h > 0.92 ? 6 : 4) : caldo > 0.25 ? 5 : h > 0.5 && notte < 0.3 ? 2 : 1;
-            v = 0.1 + 0.3 * caldo + 0.12 * (1 - notte) * h;
+            if (oro > 0.35) {
+              // ora d'oro: vicino all'orizzonte arancio e oro, più su giallo chiaro, poi azzurro
+              col = caldo > 0.4 ? (h > 0.95 ? 4 : 8) : caldo > 0.2 ? (h > 0.45 ? 7 : 3) : h > 0.4 ? 3 : 2;
+              v = 0.14 + 0.3 * caldo + 0.14 * h + 0.06 * oro;
+            } else {
+              col = caldo > 0.45 ? (h > 0.92 ? 6 : 4) : caldo > 0.25 ? 5 : h > 0.5 && notte < 0.3 ? 2 : 1;
+              v = 0.1 + 0.3 * caldo + 0.12 * (1 - notte) * h;
+            }
           }
           put(x, y, v, C + col, A);
         }
@@ -173,7 +187,7 @@
           for (x = Math.floor(nu.x - nu.l); x < nu.x + nu.l; x++) {
             var f = 1 - Math.abs(x - nu.x) / nu.l, spess = Math.round(f * 2.2 * (0.6 + 0.4 * rumore(x * 0.3, k)));
             for (y = Math.floor(nu.y) - spess; y <= nu.y; y++) {
-              put(x, y, 0.3 + 0.25 * f, C + (rosso > 0.5 ? 5 : 13), A * (1 - notte) * (0.5 + 0.4 * f));
+              put(x, y, 0.3 + 0.25 * f, C + (oro > 0.5 ? 7 : rosso > 0.5 ? 5 : 13), A * (1 - notte) * (0.5 + 0.4 * f));
             }
           }
         }
@@ -181,9 +195,11 @@
       // le colline: lontane più chiare, vicine più scure; di notte quasi nere
       var luce = 0.3 + 0.7 * (1 - notte);
       for (x = 0; x < W; x++) {
+        // all'ora d'oro le creste dalla parte del sole prendono la sua luce
+        var dorata = oro > 0.3 && hash2(x, 7) < oro * (mattina ? 1 - x / W : x / W) * 1.4;
         for (y = s.colli[x]; y < H; y++) {
           var vicino = y >= s.vicini[x];
-          if (y === s.colli[x] || (vicino && y === s.vicini[x])) put(x, y, 0.65 * luce, C + (vicino ? 12 : 11), A);
+          if (y === s.colli[x] || (vicino && y === s.vicini[x])) put(x, y, 0.65 * luce, C + (dorata ? 8 : vicino ? 12 : 11), A);
           else put(x, y, (hash2(x, y) < 0.5 ? 0.42 : 0.3) * luce, C + (vicino ? 12 : 11), A);
         }
       }

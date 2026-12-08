@@ -752,6 +752,9 @@ pub fn run() {
         {
             app.impostazioni = None;
             zoo_log!("impostazioni: finestra chiusa");
+            if let Some(js) = app.core.fine_anteprima() {
+                app.js(&js);
+            }
         }
         _ => {}
     });

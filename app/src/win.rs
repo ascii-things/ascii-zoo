@@ -374,6 +374,9 @@ impl App {
     fn leggi_impostazioni(&mut self) {
         if finestra::chiusa() {
             self.impostazioni = None;
+            if let Some(js) = self.core.fine_anteprima() {
+                self.js(&js);
+            }
         }
         for m in finestra::messaggi() {
             if self.impostazioni.is_none() {

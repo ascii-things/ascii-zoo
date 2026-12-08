@@ -469,9 +469,73 @@ textarea { width: 100%; min-height: 64px; resize: vertical; }
       nomi.appendChild(el('label', {}, [el('span', { testo: s.nome }), input]));
     });
     m.appendChild(carta('Nomi degli animali', [nomi], 'Il nome compare sopra l\'animale più grande. Vuoto: nessun nome.'));
+    m.appendChild(cartaCielo());
     m.appendChild(carta('Scene tue', [
       riga('La cartella delle scene', 'File .js con paesaggi o animali tuoi; per vederne di nuovi si riapre ASCII Zoo.', pulsante('Apri la cartella…', function () { azione('apri_scene'); }))
     ]));
+  }
+
+  /* ---- Giorno e notte: dove sei, e il cielo a un'altra ora ---- */
+  var CITTA = [
+    ['Roma', 41.90, 12.50], ['Milano', 45.46, 9.19], ['Torino', 45.07, 7.69], ['Genova', 44.41, 8.93], ['Venezia', 45.44, 12.32],
+    ['Trieste', 45.65, 13.78], ['Bolzano', 46.50, 11.35], ['Aosta', 45.74, 7.32], ['Bologna', 44.49, 11.34], ['Firenze', 43.77, 11.26],
+    ['Napoli', 40.85, 14.27], ['Bari', 41.12, 16.87], ['Palermo', 38.12, 13.36], ['Cagliari', 39.22, 9.12],
+    ['Londra', 51.51, -0.13], ['Parigi', 48.86, 2.35], ['Madrid', 40.42, -3.70], ['Berlino', 52.52, 13.40], ['Zurigo', 47.37, 8.54],
+    ['Oslo', 59.91, 10.75], ['Reykjavík', 64.15, -21.94], ['Atene', 37.98, 23.73], ['Il Cairo', 30.04, 31.24], ['Nairobi', -1.29, 36.82],
+    ['Città del Capo', -33.92, 18.42], ['Dubai', 25.20, 55.27], ['Nuova Delhi', 28.61, 77.21], ['Singapore', 1.35, 103.82],
+    ['Pechino', 39.90, 116.41], ['Tokyo', 35.68, 139.69], ['Sydney', -33.87, 151.21], ['Auckland', -36.85, 174.76],
+    ['Honolulu', 21.31, -157.86], ['Anchorage', 61.22, -149.90], ['Vancouver', 49.28, -123.12], ['Los Angeles', 34.05, -118.24],
+    ['Città del Messico', 19.43, -99.13], ['Chicago', 41.88, -87.63], ['New York', 40.71, -74.01], ['Rio de Janeiro', -22.91, -43.17],
+    ['Buenos Aires', -34.60, -58.38]
+  ];
+  var coordinateAperte = false;
+  function cartaCielo() {
+    var scelte = [[null, 'Dal fuso orario del PC'], ['mano', 'Coordinate scritte a mano…']].concat(CITTA.map(function (c) { return [c[0], c[0]]; }));
+    var lat = el('input', { type: 'text', inputmode: 'decimal', placeholder: 'latitudine, es. 45.46', 'aria-label': 'Latitudine', size: '16' });
+    var lon = el('input', { type: 'text', inputmode: 'decimal', placeholder: 'longitudine, es. 9.19', 'aria-label': 'Longitudine', size: '16' });
+    var errore = el('small');
+    var righeMano = el('div', { classe: 'riga colonna' }, [etichetta('Le coordinate', 'In gradi: nord e est positivi, sud e ovest negativi.'),
+      el('div', { classe: 'pulsanti' }, [lat, lon, pulsante('Usa queste', function () {
+        var a = parseFloat(lat.value.replace(',', '.')), b = parseFloat(lon.value.replace(',', '.'));
+        if (!(Math.abs(a) <= 90 && Math.abs(b) <= 180)) { errore.textContent = 'Latitudine tra -90 e 90, longitudine tra -180 e 180.'; return; }
+        errore.textContent = '';
+        imposta('posto', { lat: a, lon: b, nome: '' });
+      }, true)]), errore]);
+    var sel = tendina(scelte, function (s) {
+      var p = s.cfg.posto;
+      if (coordinateAperte || (p && !p.nome)) return 'mano';
+      if (!p) return null;
+      return CITTA.some(function (c) { return c[0] === p.nome; }) ? p.nome : 'mano';
+    }, function (v) {
+      coordinateAperte = v === 'mano';
+      if (v === 'mano') { aggiorna.forEach(function (f) { f(); }); return; }
+      var c = CITTA.filter(function (x) { return x[0] === v; })[0];
+      imposta('posto', c ? { lat: c[1], lon: c[2], nome: c[0] } : null);
+    });
+    sel.setAttribute('data-prova', 'posto');
+    aggiorna.push(function () {
+      var p = S.cfg.posto, mano = coordinateAperte || (p && !CITTA.some(function (c) { return c[0] === p.nome; }));
+      righeMano.style.display = mano ? '' : 'none';
+      if (p && document.activeElement !== lat && document.activeElement !== lon) { lat.value = String(p.lat); lon.value = String(p.lon); }
+    });
+    aggiorna[aggiorna.length - 1]();
+    // l'anteprima: il cielo a un'altra ora, finché la finestra è aperta
+    var cursore = el('input', { type: 'range', min: '0', max: '1425', step: '15', 'aria-label': 'Ora dell\'anteprima', 'data-prova': 'anteprima', style: 'width:100%;accent-color:var(--accento)' });
+    var scritta = el('b', { testo: 'Adesso' });
+    var adesso = pulsante('Torna a adesso', function () { cursore.value = oraDi(new Date()); scritta.textContent = 'Adesso'; azione('anteprima'); });
+    function oraDi(d) { return String(d.getHours() * 60 + d.getMinutes() - (d.getMinutes() % 15)); }
+    function hhmm(m) { m = +m; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); }
+    cursore.value = oraDi(new Date());
+    cursore.addEventListener('input', function () { scritta.textContent = 'Alle ' + hhmm(cursore.value); manda({ azione: 'anteprima', ora: hhmm(cursore.value) }); });
+    aggiorna.push(function () { adesso.disabled = !S.anteprima; if (!S.anteprima) scritta.textContent = 'Adesso'; });
+    aggiorna[aggiorna.length - 1]();
+    return carta('Giorno e notte, Città di notte', [
+      riga('Dove sei', 'Il sole e la luna sono dove sono adesso in quel posto. Nessuna posizione viene chiesta al PC o a internet.', sel),
+      righeMano,
+      el('div', { classe: 'riga colonna' }, [el('div', { classe: 'etichetta' }, [el('b', { testo: 'Anteprima del cielo' }),
+        el('small', { testo: 'Sposta il cursore per vedere alba, ora d\'oro, tramonto e notte. Solo finché questa finestra è aperta.' })]),
+        el('div', { style: 'display:flex;gap:12px;align-items:center' }, [scritta, cursore, adesso])])
+    ], 'Si vede con Giorno e notte o Città di notte sullo sfondo.');
   }
 
   /* ---- orologio ---- */
@@ -698,6 +762,16 @@ textarea { width: 100%; min-height: 64px; resize: vertical; }
      che farebbe una persona, con un clic vero sui controlli. "tema": Aspetto > Tema > Chiaro */
   var provata = false;
   function provaCI(cosa) {
+    if (cosa === 'cielo') {
+      // Sfondo > Giorno e notte: Tokyo, poi il cielo alle 07:30
+      sezione = 'sfondo'; disegna();
+      var sel = main.querySelector('[data-prova="posto"]'), cur = main.querySelector('[data-prova="anteprima"]');
+      manda({ azione: 'log', testo: 'prova: Sfondo aperto, ' + (sel && cur ? 'Tokyo e anteprima alle 07:30' : 'controlli che non ci sono') });
+      if (!sel || !cur) return;
+      sel.value = JSON.stringify('Tokyo'); sel.dispatchEvent(new Event('change'));
+      setTimeout(function () { cur.value = '450'; cur.dispatchEvent(new Event('input')); }, 800);
+      return;
+    }
     if (cosa !== 'tema') return;
     sezione = 'aspetto'; disegna();
     var b = Array.prototype.filter.call(main.querySelectorAll('.segmenti button'), function (x) { return x._v === 'chiaro'; })[0];
@@ -717,6 +791,7 @@ textarea { width: 100%; min-height: 64px; resize: vertical; }
 
   /* ---- senza l'app: uno stato di prova, e i cambi restano qui ---- */
   function prova(msg) {
+    if (S && msg.azione === 'anteprima') { S.anteprima = !!msg.ora; aggiorna.forEach(function (f) { f(); }); return; }
     if (!S || !msg.chiave) return;
     var c = S.cfg, v = msg.valore, k = msg.chiave;
     if (k === 'schermo_sfondo') { if (v.animale === null) delete c.animale_schermi[v.schermo]; else c.animale_schermi[v.schermo] = v.animale; }
@@ -728,6 +803,7 @@ textarea { width: 100%; min-height: 64px; resize: vertical; }
     else if (k === 'avvio') S.avvio = v;
     else if (k === 'rotazione_secondi') { c.rotazione_secondi = v; c.animale = 0; }
     else if (k === 'tema') { c.tema = v; S.tema = v === 'sistema' ? 'auto' : v; }
+    else if (k === 'posto') c.posto = v;
     else c[k] = v;
     var s = JSON.parse(JSON.stringify(S));
     setTimeout(function () { window.zooImpostazioni(s); }, 30);
@@ -776,8 +852,10 @@ textarea { width: 100%; min-height: 64px; resize: vertical; }
         pomodoro_durate: 25, pomodoro_lunga: true, clic: true, puntatore: true, orologio: true, orologio_stile: 'segmenti', orologio_dimensione: 'medio',
         orologio_posizione: 'centro', orologio_colore: 'bianco', orologio_data: true, orologio_schermi: {}, sveglia: '07:30', sveglia_testo: 'riunione',
         sveglia_ogni: false, foto_minuti: 15, neve: true, koi: true, tema: 'scuro', fotogrammi: 30, pausa_batteria: true, pausa_schermo_intero: true,
-        pausa_coperto: true, aggiornamenti: true, notifica: true, salvaschermo_minuti: 5, salvaschermo_scena: 'rotazione'
-      }
+        pausa_coperto: true, aggiornamenti: true, notifica: true, salvaschermo_minuti: 5, salvaschermo_scena: 'rotazione',
+        posto: /posto=mano/.test(qs) ? { lat: 45.07, lon: 7.2, nome: '' } : /posto/.test(qs) ? { lat: 45.46, lon: 9.19, nome: 'Milano' } : null
+      },
+      anteprima: false
     };
   }
   if (nelProgramma) {

@@ -26,6 +26,9 @@
   // Giorno e notte a un'altra ora: index.html?ora=06:30, oppure ?ora=veloce (un giorno ogni 2 minuti)
   var qora = /[?&]ora=([0-9:]+|veloce)/.exec(location.search);
   if (qora) zoo.oraFinta = qora[1];
+  // e in un altro posto: index.html?posto=-33.9,151.2 (latitudine, longitudine)
+  var qposto = /[?&]posto=(-?[0-9.]+),(-?[0-9.]+)/.exec(location.search);
+  if (qposto) zoo.setPosto([+qposto[1], +qposto[2]]);
   // la sveglia che suona, per le prove: index.html?sveglia=1
   if (/[?&]sveglia=1/.test(location.search)) setTimeout(function () { zoo.sveglia('07:30', 'riunione', 60); }, 1000);
   var qn = /[?&]neve=([^&#]*)/.exec(location.search);

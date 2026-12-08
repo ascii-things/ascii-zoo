@@ -18,10 +18,11 @@
       return [clamp(casa, 0, 1), clamp(ufficio, 0, 1)];
     },
     // l'altezza del sole e la luna, da Giorno e notte se c'è (una scena tua con lo stesso id no)
-    cielo: function (d, s) {
+    cielo: function (d, s, w) {
       var G = byId('giorno');
       if (G && typeof G.sole === 'function' && typeof G.posto === 'function' && typeof G.luna === 'function') {
-        if (!s.posto) s.posto = G.posto();
+        var scelto = (w && w.postoScelto) || null;
+        if (!s.posto || scelto !== s.postoDa) { s.posto = G.posto(w); s.postoDa = scelto; }
         var S = G.sole(d, s.posto[0], s.posto[1]);
         return { alt: S.alt, mattina: S.ora < 12, luna: G.luna(d) };
       }
@@ -61,7 +62,7 @@
     tick: function (w, dt, t, s) {
       var W = w.cols, d = w.oraCielo ? w.oraCielo() : new Date(), k;
       s.ora = d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600;
-      s.cielo = this.cielo(d, s);
+      s.cielo = this.cielo(d, s, w);
       // il traffico: di più all'ora di punta, poco di notte
       var h = s.ora, traffico = h < 5 ? 0.15 : h < 7 ? 0.5 : h < 9.5 ? 1.4 : h < 17 ? 0.8 : h < 19.5 ? 1.4 : h < 23 ? 0.7 : 0.3;
       if ((s.prossima -= dt) <= 0) {
