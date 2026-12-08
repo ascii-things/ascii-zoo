@@ -93,6 +93,12 @@ sys.stdout.write(u.urlopen(r, timeout=20).read().decode())\n";
 #[cfg(not(target_os = "linux"))]
 const PYTHON: &str = "";
 
+/// ASCII_ZOO_AGGIORNAMENTI_FINTA (per le prove): una versione "uscita" finta, che vale da
+/// subito a ogni avvio e non finisce nelle impostazioni (vedi Core::giro)
+pub fn finta() -> Option<String> {
+    std::env::var("ASCII_ZOO_AGGIORNAMENTI_FINTA").ok().filter(|v| versione(v).is_some())
+}
+
 /// chiede a GitHub l'ultima versione (bloccante, fino a ~20 secondi)
 pub fn chiedi() -> Result<String, String> {
     // prova: una versione finta, senza rete (per vedere la voce che arriva a programma avviato)

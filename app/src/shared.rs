@@ -1012,9 +1012,12 @@ impl Core {
         }
         self.aggiorna_menu_pomodoro();
         if let Some(v) = self.controllo.giro(self.cfg.controlla_aggiornamenti, self.cfg.aggiornamenti_ultimo) {
-            self.cfg.aggiornamenti_ultimo = crate::aggiornamenti::adesso();
-            self.cfg.versione_disponibile = v;
-            self.cfg.save();
+            // (la versione finta delle prove non resta nelle impostazioni)
+            if crate::aggiornamenti::finta().is_none() {
+                self.cfg.aggiornamenti_ultimo = crate::aggiornamenti::adesso();
+                self.cfg.versione_disponibile = v;
+                self.cfg.save();
+            }
         }
         // anche a ogni giro: su Windows la voce non si mette né si toglie a menu aperto
         self.mostra_aggiornamento();
@@ -1024,7 +1027,8 @@ impl Core {
     /// la voce "È uscita la versione…" in cima al menu: c'è solo se l'ultima versione trovata
     /// su GitHub è più nuova di questa (e l'avviso è acceso)
     fn mostra_aggiornamento(&mut self) {
-        let v = &self.cfg.versione_disponibile;
+        let finta = crate::aggiornamenti::finta();
+        let v = finta.as_ref().unwrap_or(&self.cfg.versione_disponibile);
         let mostra = self.cfg.controlla_aggiornamenti && crate::aggiornamenti::piu_nuova(v);
         // anche una notifica di sistema, una volta in ogni avvio (riprovando finché il
         // sistema non la mostra)
