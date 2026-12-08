@@ -45,6 +45,12 @@ mod sistema {
     }
 
     pub fn mostra(titolo: &str, testo: &str, link: &str) -> Result<(), String> {
+        // le classi di WinRT vogliono COM acceso nel thread (all'avvio può non esserlo ancora);
+        // "già acceso" va bene uguale
+        unsafe {
+            use windows::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED};
+            let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        }
         registra().map_err(|e| format!("registro: {e}"))?;
         let doc = XmlDocument::new().map_err(|e| e.to_string())?;
         let contenuto = format!(

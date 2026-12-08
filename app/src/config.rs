@@ -273,7 +273,14 @@ impl Config {
     /// le impostazioni scritte in config.json; quelle di serie se il file non si legge
     fn da_json(testo: &str) -> Self {
         // un file salvato con il BOM (es. da Blocco note) non deve azzerare tutto
-        let mut cfg: Self = serde_json::from_str(testo.trim_start_matches('\u{feff}')).unwrap_or_default();
+        let testo = testo.trim_start_matches('\u{feff}');
+        let mut cfg: Self = serde_json::from_str(testo).unwrap_or_default();
+        // "Gli animali notano il puntatore" (dalla 0.12): chi aveva spento "Clic sul desktop"
+        // (anche per non avere l'hook del mouse su Windows) lo trova spento anche lui
+        let ha_puntatore = serde_json::from_str::<serde_json::Value>(testo).is_ok_and(|v| v.get("puntatore").is_some());
+        if !ha_puntatore {
+            cfg.puntatore = cfg.clic_desktop;
+        }
         cfg.migra();
         cfg
     }
@@ -711,5 +718,13 @@ mod prove {
         // scritto da una versione più nuova (più animali di questa): non si tocca
         let cfg = Config::da_json(r#"{"animale": 30, "animali_di_serie": 99, "paesaggi_di_serie": 6}"#);
         assert_eq!(cfg.animale, 30);
+    }
+
+    #[test]
+    fn puntatore_come_il_clic() {
+        assert!(!Config::da_json(r#"{"clic_desktop": false}"#).puntatore);
+        assert!(Config::da_json(r#"{"clic_desktop": true}"#).puntatore);
+        assert!(Config::da_json("").puntatore);
+        assert!(Config::da_json(r#"{"clic_desktop": false, "puntatore": true}"#).puntatore);
     }
 }
