@@ -5133,6 +5133,10 @@ h1 {
     this.named = null;
     this.clockOn = !!opts.clock;
     this.clockOpz = { stile: 'segmenti', dimensione: 'medio', posizione: 'centro', colore: 'bianco', data: true, fuso: '', citta: '' };
+    // la sveglia che suona: fino a quando (Date.now(), 0 = niente) e cosa c'è scritto sotto l'ora
+    this.svegliaFino = 0;
+    this.svegliaStr = '';
+    this.svegliaOnda = 0;
     this.clock = null;
     this.clockStr = '';
     this.clockPrev = '';
@@ -5519,6 +5523,8 @@ h1 {
   Zoo.prototype.poke = function (px, py) {
     var x = px / this.cell, y = py / this.cell, sp = this.species, self = this;
     this.clic = (this.clic || 0) + 1; // per il log del programma
+    // un clic ferma la sveglia (e basta)
+    if (this.svegliaFino) { this.fermaSveglia(); return; }
     if (!sp) return;
     // la specie decide da sola (i gatti: arriva un topo; i topi: il formaggio); s è lo stato
     // della sua scenografia, se ne ha una
@@ -5554,6 +5560,7 @@ h1 {
   Zoo.prototype.step = function (dt) {
     var t = (this.t += dt), cs = this.creatures, i, c, sp, m;
     if (this.clock) this.updateClock();
+    if (this.svegliaFino) this.passoSveglia(dt);
     for (i = cs.length - 1; i >= 0; i--) {
       c = cs[i]; sp = c.kind;
       if (c.dying) { c.a -= 2.6 * dt; if (c.a <= 0) { cs.splice(i, 1); continue; } }
@@ -5660,8 +5667,8 @@ h1 {
   // Data e nome sul canvas di sopra: si ridisegnano solo se cambia qualcosa
   // (testo, posizione in celle, trasparenza del nome mentre compare o sparisce).
   Zoo.prototype.drawOverlay = function () {
-    var lab = this.nameLabel(), C = this.clock, tile = this.tile, o = this.octx, i;
-    var key = tile + '|' + (C && C.data && this.dateStr ? this.dateStr + ',' + C.dateX + ',' + C.dateY + ',' + C.dm : '') + '|' +
+    var lab = this.nameLabel(), C = this.clock, tile = this.tile, o = this.octx, i, riga = C ? this.rigaSotto() : '';
+    var key = tile + '|' + (riga ? riga + ',' + C.dateX + ',' + C.dateY + ',' + C.dm : '') + '|' +
       (lab ? lab.txt + ',' + lab.row + ',' + lab.col0 + ',' + Math.round(lab.a * 40) : '');
     if (key === this.overKey) return;
     this.overKey = key;
@@ -5671,8 +5678,8 @@ h1 {
     R.length = 0;
     o.textAlign = 'center';
     o.textBaseline = 'middle';
-    if (C && C.data && this.dateStr) {
-      var s = this.dateStr, size = tile * C.dm, y = C.dateY * tile, g = Math.max(1, Math.round(size * 0.07));
+    if (riga) {
+      var s = riga, size = tile * C.dm, y = C.dateY * tile, g = Math.max(1, Math.round(size * 0.07));
       o.font = '500 ' + Math.round(size * 0.66) + 'px ' + this.font;
       for (i = 0; i < s.length; i++) {
         var ch = s.charAt(i);
@@ -5859,13 +5866,49 @@ h1 {
 
   // ingombro di orologio + data, in celle
   Zoo.prototype.clockBox = function () {
-    var C = this.clock, n = C.data ? this.dateStr.length * C.dm : 0;
+    var C = this.clock, riga = this.rigaSotto(), n = riga ? riga.length * C.dm : 0;
     C.dateX = Math.round(C.cx - n / 2);
     var b = C.box = {
       x0: Math.min(C.xs[0], C.dateX) - 1, y0: C.y0 - 1,
-      x1: Math.max(C.xs[3] + C.W, C.dateX + n) + 1, y1: C.data ? C.dateY + C.dm + 1 : C.y0 + C.H + 1
+      x1: Math.max(C.xs[3] + C.W, C.dateX + n) + 1, y1: riga ? C.dateY + C.dm + 1 : C.y0 + C.H + 1
     };
     C.cy = (b.y0 + b.y1) / 2;
+  };
+
+  // la riga sotto l'ora: la sveglia che suona, se no la data (o la città), se c'è
+  Zoo.prototype.rigaSotto = function () {
+    if (this.svegliaFino) return this.svegliaStr;
+    return this.clock && this.clock.data ? this.dateStr : '';
+  };
+
+  // La sveglia (dal programma): per `secondi` le cifre lampeggiano, dall'orologio partono onde
+  // e gli animali se ne accorgono; sotto l'ora "SVEGLIA 07:30 · testo". Un clic la ferma
+  Zoo.prototype.sveglia = function (ora, testo, secondi) {
+    this.svegliaFino = Date.now() + 1000 * clamp(+secondi || 60, 5, 600);
+    this.svegliaStr = ('SVEGLIA ' + String(ora || '').slice(0, 5) + (testo ? ' · ' + String(testo) : '')).toUpperCase().slice(0, 44);
+    this.svegliaOnda = 0;
+    if (this.clock) this.clockBox();
+    this.overKey = '';
+  };
+  Zoo.prototype.fermaSveglia = function () {
+    if (!this.svegliaFino) return;
+    this.svegliaFino = 0;
+    if (this.clock) this.clockBox();
+    this.overKey = '';
+  };
+  Zoo.prototype.passoSveglia = function (dt) {
+    if (Date.now() >= this.svegliaFino) { this.fermaSveglia(); return; }
+    if ((this.svegliaOnda -= dt) > 0) return;
+    this.svegliaOnda = 2.4;
+    if (this.clock) { this.clockStartle(); return; }
+    // senza orologio: le onde dal centro, e gli animali scappano via da lì
+    var cx = this.cols / 2, cy = this.rows / 2;
+    this.ripple(cx, cy, Math.min(this.cols, this.rows) * 0.45, 1.8, this.species ? this.species.cd : 0);
+    this.creatures.forEach(function (c) {
+      if (c.dying || c.perched) return;
+      c.flee = Math.max(c.flee, 0.5);
+      c.fleeTh = Math.atan2(c.y - cy, c.x - cx);
+    });
   };
 
   // legge l'ora (nel fuso dello schermo, se ne ha uno); true se il minuto è cambiato
@@ -5968,6 +6011,8 @@ h1 {
   Zoo.prototype.drawClock = function () {
     var C = this.clock, H = C.H, W = C.W, i, j, k, cc = this.coloreCifre();
     var p = this.clockT0 < 0 ? 1 : clamp((this.t - this.clockT0) / 0.9, 0, 1);
+    // con la sveglia che suona le cifre lampeggiano
+    var lampo = this.svegliaFino && Math.floor(Date.now() / 400) % 2 ? 0.3 : 1;
     for (k = 0; k < 4; k++) {
       var nd = +this.clockStr.charAt(k), od = +this.clockPrev.charAt(k), mix = od !== nd && p < 1;
       for (j = C.y0 - 1; j <= C.y0 + H; j++) {
@@ -5975,7 +6020,7 @@ h1 {
           var h = mix ? hash2(i * 7 + 3, j * 13 + 5) : 0;
           var v = this.digitV(k, mix && h > p ? od : nd, i + 0.5, j + 0.5);
           if (mix && v > 0 && Math.abs(h - p) < 0.14) v = 0.35 + 0.65 * this.rnd(); // bordo che scintilla
-          if (v > 0) this.put(i, j, v, cc, 1);
+          if (v > 0) this.put(i, j, v, cc, lampo);
           else if (v < 0) this.put(i, j, 0.1, 3, 0.4);
         }
       }
@@ -6459,6 +6504,14 @@ h1 {
     if (name === 'widget') { impostaWidget(val); return; }
     if (name === 'foto') { impostaFoto(val); return; }
     if (name === 'oraFinta') { zoo.oraFinta = typeof val === 'string' ? val : ''; return; }
+    // la sveglia suona: { ora: '07:30', testo: 'riunione', secondi: 60 }
+    if (name === 'sveglia') {
+      var sv = asObject(val);
+      if (sv) zoo.sveglia(sv.ora, typeof sv.testo === 'string' ? sv.testo.slice(0, 40) : '', sv.secondi);
+      else zoo.fermaSveglia();
+      if (!zoo.running) { zoo.render(); zoo.render(); }
+      return;
+    }
     if (name === 'puntatore') { zoo.setPuntatoreOn(val === true || val === 'true'); return; }
     // i clic arrivano alla pagina solo nel modo strato di Linux: lì la finestra li riceve anche
     // con "Clic sul desktop" spento, se servono i movimenti del puntatore
@@ -6995,6 +7048,8 @@ h1 {
   // Giorno e notte a un'altra ora: index.html?ora=06:30, oppure ?ora=veloce (un giorno ogni 2 minuti)
   var qora = /[?&]ora=([0-9:]+|veloce)/.exec(location.search);
   if (qora) zoo.oraFinta = qora[1];
+  // la sveglia che suona, per le prove: index.html?sveglia=1
+  if (/[?&]sveglia=1/.test(location.search)) setTimeout(function () { zoo.sveglia('07:30', 'riunione', 60); }, 1000);
   var qn = /[?&]neve=([^&#]*)/.exec(location.search);
   if (qn) zoo.neveOpz = /^sempre$/i.test(qn[1]) ? 'sempre' : !/^(0|no|off|false)$/i.test(qn[1]);
   window.livelyPropertyListener = function (name, val) {

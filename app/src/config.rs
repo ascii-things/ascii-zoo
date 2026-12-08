@@ -116,6 +116,12 @@ pub struct Config {
     pub versione_disponibile: String,
     /// con una versione nuova anche una notifica del sistema, a ogni avvio (vedi notifica.rs)
     pub notifica_aggiornamenti: bool,
+    /// la sveglia (sveglia.rs): "07:30" ("" = spenta), cosa c'è scritto, se suona ogni giorno
+    /// (se no una volta sola, poi si spegne) e quando ha suonato l'ultima volta (secondi dal 1970)
+    pub sveglia: String,
+    pub sveglia_testo: String,
+    pub sveglia_ogni_giorno: bool,
+    pub sveglia_suonata: u64,
 }
 
 impl Default for Config {
@@ -168,6 +174,10 @@ impl Default for Config {
             aggiornamenti_ultimo: 0,
             versione_disponibile: String::new(),
             notifica_aggiornamenti: true,
+            sveglia: String::new(),
+            sveglia_testo: String::new(),
+            sveglia_ogni_giorno: false,
+            sveglia_suonata: 0,
         }
     }
 }

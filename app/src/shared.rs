@@ -502,6 +502,9 @@ pub struct Menus {
     pub orologio_data: CheckMenuItem,
     /// "Orologio" > ogni schermo, con due o più schermi
     orologio_schermi: Vec<OrologioSchermo>,
+    /// "Orologio > Sveglia: …" (chiede l'ora e il testo) e "Sveglia ogni giorno", in fondo
+    pub sveglia: MenuItem,
+    pub sveglia_ogni: CheckMenuItem,
     /// "Neve durante le feste"
     pub neve: CheckMenuItem,
     pub koi: CheckMenuItem,
@@ -1044,6 +1047,7 @@ impl Core {
             js.push(self.js_pomodoro());
         }
         self.aggiorna_menu_pomodoro();
+        js.extend(self.controlla_sveglia());
         if let Some(v) = self.controllo.giro(self.cfg.controlla_aggiornamenti, self.cfg.aggiornamenti_ultimo) {
             // (la versione finta delle prove non resta nelle impostazioni)
             if crate::aggiornamenti::finta().is_none() {
@@ -1378,6 +1382,18 @@ impl Core {
             self.cfg.save();
             return Esito::Niente;
         }
+        if id == m.sveglia.id().0 {
+            if self.chiedi_sveglia() {
+                self.menus.sveglia.set_text(etichetta_sveglia(&self.cfg));
+                self.cfg.save();
+            }
+            return Esito::Niente;
+        }
+        if id == m.sveglia_ogni.id().0 {
+            self.cfg.sveglia_ogni_giorno = m.sveglia_ogni.is_checked();
+            self.cfg.save();
+            return Esito::Niente;
+        }
         #[cfg(any(windows, target_os = "macos"))]
         if let Some(i) = m.salva_scene.iter().position(|(_, v)| v.id().0 == id) {
             // la scena dello screensaver: va nelle sue impostazioni (screensaver.json, che
@@ -1704,6 +1720,63 @@ impl Core {
 }
 
 impl Core {
+    /// chiede l'ora della sveglia (vuoto = spenta) e cosa scriverci; false se si annulla
+    fn chiedi_sveglia(&mut self) -> bool {
+        let mut domanda = "Sveglia: a che ora? (es. 7:30; vuoto = spegni la sveglia)";
+        let mut scritta = if self.cfg.sveglia.is_empty() { "7:30".to_string() } else { self.cfg.sveglia.clone() };
+        let minuti = loop {
+            let Some(r) = dialog::chiedi_nome("ASCII Zoo", domanda, &scritta, 5) else {
+                return false;
+            };
+            if r.trim().is_empty() {
+                self.cfg.sveglia.clear();
+                zoo_log!("sveglia: spenta");
+                return true;
+            }
+            if let Some(m) = crate::sveglia::leggi(&r) {
+                break m;
+            }
+            domanda = "Ora non valida. Scrivila come ore:minuti, es. 7:30 o 18:05:";
+            scritta = r;
+        };
+        // il testo: annullare qui lascia quello di prima
+        if let Some(t) = dialog::chiedi_nome("ASCII Zoo", "Per cosa? (facoltativo, es. riunione)", &self.cfg.sveglia_testo, ETICHETTA_MAX)
+        {
+            self.cfg.sveglia_testo = pulisci_testo(&t, ETICHETTA_MAX);
+        }
+        self.cfg.sveglia = crate::sveglia::scrivi(minuti);
+        // un'ora appena passata non suona subito (ma all'ora di adesso sì)
+        let adesso = crate::sveglia::minuti_adesso();
+        self.cfg.sveglia_suonata = if crate::sveglia::gia_passata(minuti, adesso) { crate::aggiornamenti::adesso() } else { 0 };
+        zoo_log!("sveglia: alle {} \"{}\", ogni giorno {}", self.cfg.sveglia, self.cfg.sveglia_testo, self.cfg.sveglia_ogni_giorno);
+        true
+    }
+
+    /// A ogni giro: è l'ora della sveglia? Allora notifica, lo script per le pagine e, se non
+    /// suona ogni giorno, la sveglia si spegne
+    fn controlla_sveglia(&mut self) -> Option<String> {
+        let minuti = crate::sveglia::leggi(&self.cfg.sveglia)?;
+        let ora = crate::aggiornamenti::adesso();
+        let ultima = self.cfg.sveglia_suonata;
+        let da_quanto = (ultima > 0).then(|| ora.saturating_sub(ultima));
+        if !crate::sveglia::deve_suonare(minuti, crate::sveglia::minuti_adesso(), da_quanto) {
+            return None;
+        }
+        let quando = crate::sveglia::scrivi(minuti);
+        let testo = self.cfg.sveglia_testo.clone();
+        zoo_log!("sveglia: suona ({quando} \"{testo}\")");
+        self.cfg.sveglia_suonata = ora;
+        if !self.cfg.sveglia_ogni_giorno {
+            self.cfg.sveglia.clear();
+        }
+        self.cfg.save();
+        self.menus.sveglia.set_text(etichetta_sveglia(&self.cfg));
+        let corpo = if testo.is_empty() { format!("Sono le {quando}.") } else { testo.clone() };
+        crate::notifica::una(&format!("Sveglia delle {quando}"), &corpo, "sveglia");
+        let v = serde_json::json!({ "ora": quando, "testo": testo, "secondi": crate::sveglia::SECONDI });
+        Some(format!("window.zooSetting && zooSetting('sveglia', {v})"))
+    }
+
     /// chiede etichetta e data del conto alla rovescia; false se si annulla
     fn chiedi_conto(&mut self) -> bool {
         let attuale = if self.cfg.conto_etichetta.is_empty() { "esame" } else { &self.cfg.conto_etichetta };
@@ -1766,6 +1839,14 @@ fn etichetta_nota(nota: &str) -> String {
     let corta: String = nota.chars().take(24).collect();
     let altro = if nota.chars().count() > 24 { "…" } else { "" };
     format!("Nota: {}{altro}…", nel_menu(&corta))
+}
+
+fn etichetta_sveglia(cfg: &Config) -> String {
+    if cfg.sveglia.is_empty() {
+        return "Sveglia: (spenta)…".into();
+    }
+    let testo = if cfg.sveglia_testo.is_empty() { String::new() } else { format!(" {}", nel_menu(&cfg.sveglia_testo)) };
+    format!("Sveglia: {}{testo}…", cfg.sveglia)
 }
 
 fn etichetta_conto(cfg: &Config) -> String {
@@ -1869,7 +1950,18 @@ fn riempi_orologio(m: &mut Menus, cfg: &Config, schermi: &[Schermo]) {
     }
     let _ = dove.append(&m.orologio_data);
     m.orologio_schermi.clear();
-    let Some(tutti) = &tutti else { return };
+    // la sveglia, in fondo (dopo gli schermi): voci nuove, come quelle qui sopra
+    m.sveglia = MenuItem::new(etichetta_sveglia(cfg), true, None);
+    m.sveglia_ogni = CheckMenuItem::new("Sveglia ogni giorno", true, cfg.sveglia_ogni_giorno, None);
+    let sveglia = |m: &Menus| {
+        let _ = m.orologio_sub.append(&PredefinedMenuItem::separator());
+        let _ = m.orologio_sub.append(&m.sveglia);
+        let _ = m.orologio_sub.append(&m.sveglia_ogni);
+    };
+    let Some(tutti) = &tutti else {
+        sveglia(m);
+        return;
+    };
     let _ = m.orologio_sub.append(tutti);
     for (n, s) in schermi.iter().enumerate() {
         let sub = Submenu::new(nome_schermo(n, s), true);
@@ -1899,6 +1991,7 @@ fn riempi_orologio(m: &mut Menus, cfg: &Config, schermi: &[Schermo]) {
         let _ = m.orologio_sub.append(&sub);
         m.orologio_schermi.push(OrologioSchermo { id: s.id.clone(), gruppi });
     }
+    sveglia(m);
 }
 
 fn build_menu(cfg: &Config, solo_windows: bool) -> (Menu, Menus) {
@@ -2081,6 +2174,8 @@ fn build_menu(cfg: &Config, solo_windows: bool) -> (Menu, Menus) {
         orologio_scelte: Vec::new(),
         orologio_data: CheckMenuItem::new("Data sotto l'ora", true, cfg.orologio_data, None),
         orologio_schermi: Vec::new(),
+        sveglia: MenuItem::new(etichetta_sveglia(cfg), true, None),
+        sveglia_ogni: CheckMenuItem::new("Sveglia ogni giorno", true, cfg.sveglia_ogni_giorno, None),
         neve: CheckMenuItem::new("Neve durante le feste (1/12 – 6/1)", true, cfg.neve_feste, None),
         koi: CheckMenuItem::new("Koi nello stagno in carica (con \"A rotazione\")", true, cfg.koi_in_carica, None),
         batteria: CheckMenuItem::new("Pausa a batteria", true, cfg.pausa_batteria, None),

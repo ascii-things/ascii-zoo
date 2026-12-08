@@ -1,5 +1,5 @@
-//! Una notifica di sistema (per ora solo "È uscita la versione…", vedi Avviso), oltre alla
-//! voce in cima al menu, che si vede solo aprendolo. A ogni avvio del programma (quindi a
+//! Le notifiche di sistema: "È uscita la versione…" (vedi Avviso), oltre alla voce in cima al
+//! menu, che si vede solo aprendolo; e la sveglia (`una`, vedi sveglia.rs). A ogni avvio del programma (quindi a
 //! ogni accensione del PC), finché il sistema non dice di averla mostrata: all'accesso il
 //! programma che mostra le notifiche può non esserci ancora, e si riprova. Si spegne dal
 //! menu ("Avvisa anche con una notifica a ogni accensione").
@@ -124,7 +124,7 @@ impl Avviso {
         };
         let forza = self.in_attesa_dal.is_some_and(|t| t.elapsed() >= DOPO_AL_MASSIMO);
         zoo_log!("notifica: versione {v}, tentativo {}{}", self.tentativi + 1, if forza { ", dopo tanta attesa senza aspettare ancora" } else { "" });
-        sistema::mostra("ASCII Zoo", &testo, crate::aggiornamenti::PAGINA, forza, tx);
+        sistema::mostra("ASCII Zoo", &testo, crate::aggiornamenti::PAGINA, "aggiornamenti", forza, tx);
         self.in_corso = Some(Tentativo { versione: v.to_string(), rx, partito: Instant::now(), risposto: false });
         self.risposte();
     }
@@ -185,6 +185,19 @@ impl Avviso {
     }
 }
 
+/// Una notifica e basta (la sveglia): subito, senza aspettare che il sistema dica di mostrarle
+/// e senza riprovare, senza link da aprire; `tag`: le notifiche con lo stesso tag si
+/// sostituiscono (Windows). Nel log com'è andata, se il sistema lo dice subito
+pub fn una(titolo: &str, testo: &str, tag: &str) {
+    let (tx, rx) = channel();
+    sistema::mostra(titolo, testo, "", tag, true, tx);
+    match rx.try_recv() {
+        Ok(Ok(())) => zoo_log!("notifica: \"{titolo}\" mostrata"),
+        Ok(Err(e)) => zoo_log!("notifica: \"{titolo}\" non mostrata ({e:?})"),
+        Err(_) => zoo_log!("notifica: \"{titolo}\" mandata"),
+    }
+}
+
 #[cfg(windows)]
 mod sistema {
     use super::{Errore, Esito};
@@ -233,13 +246,14 @@ mod sistema {
         Errore::Riprova(e.to_string())
     }
 
-    /// `forza`: senza aspettare che Windows dica di mostrarle
-    pub fn mostra(titolo: &str, testo: &str, link: &str, forza: bool, esito: Sender<Esito>) {
-        let r = prova(titolo, testo, link, forza, &esito);
+    /// `link`: cosa aprire se la si clicca ("" = niente); `tag`: prende il posto di quella con
+    /// lo stesso tag nel centro notifiche; `forza`: senza aspettare che Windows dica di mostrarle
+    pub fn mostra(titolo: &str, testo: &str, link: &str, tag: &str, forza: bool, esito: Sender<Esito>) {
+        let r = prova(titolo, testo, link, tag, forza, &esito);
         let _ = esito.send(r);
     }
 
-    fn prova(titolo: &str, testo: &str, link: &str, forza: bool, esito: &Sender<Esito>) -> Esito {
+    fn prova(titolo: &str, testo: &str, link: &str, tag: &str, forza: bool, esito: &Sender<Esito>) -> Esito {
         // le classi di WinRT vogliono COM acceso nel thread (all'avvio può non esserlo ancora);
         // "già acceso" va bene uguale
         unsafe {
@@ -284,17 +298,18 @@ mod sistema {
             }
         }
         let doc = XmlDocument::new().map_err(riprova)?;
+        // senza link un clic la chiude e basta
+        let apre = if link.is_empty() { String::new() } else { format!(" activationType=\"protocol\" launch=\"{}\"", xml(link)) };
         let contenuto = format!(
-            "<toast activationType=\"protocol\" launch=\"{}\"><visual><binding template=\"ToastGeneric\"><text>{}</text><text>{}</text></binding></visual></toast>",
-            xml(link),
+            "<toast{apre}><visual><binding template=\"ToastGeneric\"><text>{}</text><text>{}</text></binding></visual></toast>",
             xml(titolo),
             xml(testo)
         );
         doc.LoadXml(&HSTRING::from(contenuto)).map_err(riprova)?;
         let toast = ToastNotification::CreateToastNotification(&doc).map_err(riprova)?;
         // al posto di quella di prima, se c'è ancora nel centro notifiche
-        let _ = toast.SetTag(&HSTRING::from("versione"));
-        let _ = toast.SetGroup(&HSTRING::from("aggiornamenti"));
+        let _ = toast.SetTag(&HSTRING::from(tag));
+        let _ = toast.SetGroup(&HSTRING::from(tag));
         // Windows non è riuscito a mostrarla (dopo Show): si riprova
         let tx = esito.clone();
         let _ = toast.Failed(&TypedEventHandler::<ToastNotification, ToastFailedEventArgs>::new(move |_, a| {
@@ -340,7 +355,7 @@ mod sistema {
 end run"#;
 
     /// (il link no: una notifica di AppleScript cliccata apre Script Editor, non il link)
-    pub fn mostra(titolo: &str, testo: &str, _link: &str, _forza: bool, esito: Sender<Esito>) {
+    pub fn mostra(titolo: &str, testo: &str, _link: &str, _tag: &str, _forza: bool, esito: Sender<Esito>) {
         let r = std::process::Command::new("/usr/bin/osascript")
             .arg("-e")
             .arg(SCRIPT)
@@ -372,7 +387,9 @@ mod sistema {
     /// La risposta arriva dopo, dal ciclo di GTK: niente attese qui. Senza nessun demone delle
     /// notifiche (all'accesso su Hyprland o sway può partire dopo di noi) D-Bus risponde
     /// subito con un errore, e si riprova.
-    pub fn mostra(titolo: &str, testo: &str, link: &str, _forza: bool, esito: Sender<Esito>) {
+    /// Senza link niente azioni (e il link della notifica di prima resta quello); la sveglia
+    /// (`tag` "sveglia") è urgente: molti demoni la lasciano lì finché non la si chiude.
+    pub fn mostra(titolo: &str, testo: &str, link: &str, tag: &str, _forza: bool, esito: Sender<Esito>) {
         let bus = match gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE) {
             Ok(b) => b,
             Err(e) => {
@@ -380,13 +397,19 @@ mod sistema {
                 return;
             }
         };
-        ascolta(&bus);
-        if let Ok(mut l) = LINK.lock() {
-            *l = link.to_string();
+        let con_link = !link.is_empty();
+        if con_link {
+            ascolta(&bus);
+            if let Ok(mut l) = LINK.lock() {
+                *l = link.to_string();
+            }
         }
-        let azioni = ["default", "Scarica"];
+        let azioni: &[&str] = if con_link { &["default", "Scarica"] } else { &[] };
         let suggerimenti = glib::VariantDict::new(None);
         suggerimenti.insert_value("desktop-entry", &"ascii-zoo".to_variant());
+        if tag == "sveglia" {
+            suggerimenti.insert_value("urgency", &2u8.to_variant());
+        }
         // (susssasa{sv}i): nome, sostituisce, icona, titolo, testo, azioni, suggerimenti, durata
         let args = glib::Variant::tuple_from_iter([
             "ASCII Zoo".to_variant(),
@@ -394,7 +417,7 @@ mod sistema {
             "ascii-zoo".to_variant(),
             titolo.to_variant(),
             testo.to_variant(),
-            azioni[..].to_variant(),
+            azioni.to_variant(),
             suggerimenti.end(),
             (-1i32).to_variant(),
         ]);
@@ -412,7 +435,9 @@ mod sistema {
                 let r = match r {
                     Ok(v) => match v.get::<(u32,)>() {
                         Some((id,)) => {
-                            ULTIMA.store(id, Ordering::SeqCst);
+                            if con_link {
+                                ULTIMA.store(id, Ordering::SeqCst);
+                            }
                             Ok(())
                         }
                         None => Err(Errore::Riprova("risposta strana dal demone".into())),

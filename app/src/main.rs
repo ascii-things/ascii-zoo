@@ -21,6 +21,7 @@ mod pomodoro;
 mod riproduzione;
 mod scene;
 mod shared;
+mod sveglia;
 
 #[cfg_attr(target_os = "macos", path = "dialog_mac.rs")]
 #[cfg_attr(target_os = "linux", path = "dialog_linux.rs")]

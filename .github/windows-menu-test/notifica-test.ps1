@@ -11,7 +11,8 @@
 #    Con ASCII_ZOO_NOTIFICA_SENZA_ATTESA la manda lo stesso: sul runner Windows la mette subito nel
 #    centro notifiche senza farla comparire, e il programma deve accorgersene e riprovare;
 # 2. riavviato: di nuovo (una a ogni avvio);
-# 3. con "Avvisa anche con una notifica a ogni accensione" spenta: nessun tentativo.
+# 3. con "Avvisa anche con una notifica a ogni accensione" spenta: nessun tentativo;
+# 4. la sveglia all'ora di adesso (sveglia.rs): suona, manda la sua notifica e si spegne.
 # Foto e log in $Out (nell'artifact della prova del menu).
 
 param(
@@ -68,6 +69,9 @@ function NelCentro {
     try { return (powershell.exe -NoProfile -Command $s 2>&1 | Out-String).Trim() } catch { return "errore: $_" }
 }
 
+# config.json come oggetto
+function Cfg { try { return (Get-Content $cfgPath -Raw | ConvertFrom-Json) } catch { return $null } }
+
 $base = '"pausa_batteria": false, "pausa_schermo_intero": false, "pausa_coperto": false'
 
 function Conta($righe, [string]$re) { @($righe | Where-Object { $_ -match $re }).Count }
@@ -117,6 +121,13 @@ Write-Host "nel centro notifiche: $(NelCentro)"
 $r = Giro '3-spenta' "{$base, `"notifica_aggiornamenti`": false}"
 Esito (@($r | Where-Object { $_ -match 'notifica: versione' }).Count -eq 0) "3: notifica spenta, nessun tentativo"
 Esito (@($r | Where-Object { $_ -match 'nel menu la versione 9\.9\.9' }).Count -ge 1) "3: la voce nel menu c'è lo stesso"
+
+$ora = Get-Date -Format 'HH:mm'
+$r = Giro '4-sveglia' "{$base, `"notifica_aggiornamenti`": false, `"sveglia`": `"$ora`", `"sveglia_testo`": `"prova`"}"
+Esito ((Conta $r 'sveglia: suona') -eq 1) "4: la sveglia delle $ora suona una volta"
+Esito ((Conta $r 'notifica: "Sveglia delle') -eq 1) "4: con la sua notifica"
+Esito ((Cfg).sveglia -eq '') "4: poi si spegne (config.json: sveglia = '$((Cfg).sveglia)')"
+Write-Host "nel centro notifiche: $(NelCentro)"
 
 Write-Host "--- fine: $falliti controlli falliti ---"
 exit ([int]($falliti -gt 0))
