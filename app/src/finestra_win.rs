@@ -53,6 +53,14 @@ pub struct Finestra {
     hwnd: HWND,
     icone: [HICON; 2],
     ultimo: String,
+    /// la barra del titolo è scura (segue il tema della pagina)
+    scura: bool,
+}
+
+/// la barra del titolo scura o chiara (DWMWA_USE_IMMERSIVE_DARK_MODE)
+unsafe fn barra_scura(hwnd: HWND, scura: bool) {
+    let si = BOOL(scura as i32);
+    let _ = DwmSetWindowAttribute(hwnd, DWMWINDOWATTRIBUTE(20), &si as *const BOOL as *const _, 4);
 }
 
 fn avvisa() {
@@ -148,11 +156,8 @@ impl Finestra {
             let icone = [icona().unwrap_or_default(), icona().unwrap_or_default()];
             SendMessageW(hwnd, WM_SETICON, Some(WPARAM(ICON_BIG as usize)), Some(LPARAM(icone[0].0 as isize)));
             SendMessageW(hwnd, WM_SETICON, Some(WPARAM(ICON_SMALL as usize)), Some(LPARAM(icone[1].0 as isize)));
-            // la barra del titolo scura, se la pagina è scura (DWMWA_USE_IMMERSIVE_DARK_MODE)
-            if scuro {
-                let si = BOOL(1);
-                let _ = DwmSetWindowAttribute(hwnd, DWMWINDOWATTRIBUTE(20), &si as *const BOOL as *const _, 4);
-            }
+            // la barra del titolo scura, se la pagina è scura
+            barra_scura(hwnd, scuro);
             let mut contesto = WebContext::new(profilo);
             let (r, g, b, a) = shared::fondo_impostazioni(scuro);
             let built = WebViewBuilder::new_with_web_context(&mut contesto)
@@ -179,7 +184,7 @@ impl Finestra {
             let _ = SetForegroundWindow(hwnd);
             let _ = webview.focus();
             zoo_log!("impostazioni: finestra aperta");
-            Some(Self { webview: Some(webview), hwnd, icone, ultimo: String::new() })
+            Some(Self { webview: Some(webview), hwnd, icone, ultimo: String::new(), scura: scuro })
         }
     }
 
@@ -204,6 +209,16 @@ impl Finestra {
             let _ = w.evaluate_script(&shared::js_stato_impostazioni(&s));
         }
         self.ultimo = s;
+        // il tema cambiato: anche la barra del titolo ("auto" = il sistema non si sa: scura)
+        let scura = stato["tema"].as_str() != Some("chiaro");
+        if scura != self.scura {
+            self.scura = scura;
+            unsafe {
+                barra_scura(self.hwnd, scura);
+                // la barra si ridisegna al prossimo cambio di attivazione: la si forza
+                let _ = SetWindowPos(self.hwnd, None, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+            }
+        }
     }
 }
 
