@@ -1,32 +1,182 @@
-//! Una notifica di sistema (per ora solo "È uscita la versione…", vedi Core::giro): oltre alla
-//! voce in cima al menu, che si vede solo aprendolo. Una sola volta per versione.
+//! Una notifica di sistema (per ora solo "È uscita la versione…", vedi Avviso), oltre alla
+//! voce in cima al menu, che si vede solo aprendolo. A ogni avvio del programma (quindi a
+//! ogni accensione del PC), finché il sistema non dice di averla mostrata: all'accesso il
+//! programma che mostra le notifiche può non esserci ancora, e si riprova. Si spegne dal
+//! menu ("Avvisa anche con una notifica a ogni accensione").
 //!
 //! - Windows: una notifica di Windows (toast). Un programma senza installer la può mandare
 //!   se il suo AppUserModelID è registrato in HKCU\Software\Classes\AppUserModelId (nome e
 //!   icona che Windows mostra); cliccandola Windows apre il link (`activationType="protocol"`).
-//! - macOS: `display notification` di AppleScript (osascript, incluso in macOS).
+//!   Mostrata = Show riuscito con le notifiche accese per ASCII Zoo, e nessun Failed dopo.
+//! - macOS: `display notification` di AppleScript (osascript, incluso in macOS). Mostrata =
+//!   osascript finito bene (di più macOS non dice).
 //! - Linux: org.freedesktop.Notifications sul bus di sessione (GNOME, KDE, e su Hyprland o sway
 //!   il demone delle notifiche, es. mako, dunst, swaync o quello di MacShell); cliccandola
-//!   (l'azione "default") si apre il link.
+//!   (l'azione "default") si apre il link. Mostrata = il demone ha risposto con il suo numero.
 
 use crate::shared::zoo_log;
+use std::sync::mpsc::{channel, Receiver, TryRecvError};
+use std::time::{Duration, Instant};
 
-/// Mostra la notifica; `link`: cosa aprire se la si clicca (dove si può)
-pub fn mostra(titolo: &str, testo: &str, link: &str) {
-    match sistema::mostra(titolo, testo, link) {
-        Ok(()) => zoo_log!("notifica: \"{titolo}: {testo}\" mostrata"),
-        Err(e) => zoo_log!("notifica: \"{titolo}: {testo}\" non mostrata ({e})"),
+/// perché non è stata mostrata
+#[derive(Debug)]
+pub enum Errore {
+    /// le notifiche di ASCII Zoo sono spente nel sistema: riprovare non serve (lo sa dire
+    /// solo Windows)
+    #[cfg_attr(not(windows), allow(dead_code))]
+    Spente(String),
+    /// il sistema non era pronto, o ha detto di no: si riprova
+    Riprova(String),
+}
+
+/// com'è andata: arriva su un canale, anche più tardi (Linux risponde dopo; su Windows dopo
+/// l'Ok può arrivare un Err, se Windows poi non riesce a mostrarla)
+pub type Esito = Result<(), Errore>;
+
+/// dopo l'avvio si aspetta un po': all'accesso il desktop e il suo programma delle notifiche
+/// possono non esserci ancora (con ASCII_ZOO_AGGIORNAMENTI_SUBITO, per le prove, subito)
+const DOPO_L_AVVIO: Duration = Duration::from_secs(30);
+/// per quanto si ascolta ancora il sistema dopo un tentativo (Windows: Failed dopo Show)
+const ASCOLTA: Duration = Duration::from_secs(20);
+/// quante volte si prova, in un avvio (all'inizio ogni 30 secondi, poi più di rado)
+const TENTATIVI: u32 = 20;
+
+/// tra un tentativo non riuscito e il prossimo: 30 s, 1 min, 2 min, poi ogni 5 minuti
+fn attesa(tentativi: u32) -> Duration {
+    Duration::from_secs(match tentativi {
+        0 | 1 => 30,
+        2 => 60,
+        3 => 120,
+        _ => 300,
+    })
+}
+
+/// un tentativo: per quale versione, dove arriva la risposta del sistema, quando è partito,
+/// se una risposta è già arrivata
+struct Tentativo {
+    versione: String,
+    rx: Receiver<Esito>,
+    partito: Instant,
+    risposto: bool,
+}
+
+/// La notifica di una versione nuova: una volta in ogni avvio del programma, riprovando
+/// finché il sistema non la mostra
+pub struct Avviso {
+    avvio: Instant,
+    /// la versione già annunciata in questo avvio (o per cui non si riprova più)
+    fatta: Option<String>,
+    /// l'ultimo tentativo, finché si ascolta ancora la risposta
+    in_corso: Option<Tentativo>,
+    /// i tentativi non riusciti per questa versione, e prima di quando non si riprova
+    tentativi: u32,
+    non_prima: Option<Instant>,
+}
+
+impl Default for Avviso {
+    fn default() -> Self {
+        Self { avvio: Instant::now(), fatta: None, in_corso: None, tentativi: 0, non_prima: None }
+    }
+}
+
+impl Avviso {
+    /// A ogni giro (~2 s). `versione`: la versione nuova da annunciare, None se non ce n'è
+    /// (o l'avviso è spento): allora non si fa niente.
+    pub fn giro(&mut self, versione: Option<&str>) {
+        self.risposte();
+        let Some(v) = versione else { return };
+        if self.fatta.as_deref() == Some(v) || self.in_corso.as_ref().is_some_and(|t| t.versione == v) {
+            return;
+        }
+        let subito = std::env::var_os("ASCII_ZOO_AGGIORNAMENTI_SUBITO").is_some();
+        if (!subito && self.avvio.elapsed() < DOPO_L_AVVIO) || self.non_prima.is_some_and(|t| Instant::now() < t) {
+            return;
+        }
+        if self.in_corso.is_some() {
+            // la risposta per un'altra versione non interessa più
+            self.in_corso = None;
+            self.tentativi = 0;
+        }
+        let (tx, rx) = channel();
+        let testo = if cfg!(target_os = "macos") {
+            format!("È uscita la versione {v}: la scarichi dalla prima voce del menu dell'icona.")
+        } else {
+            format!("È uscita la versione {v}: un clic qui per scaricarla (o la prima voce del menu dell'icona).")
+        };
+        zoo_log!("notifica: versione {v}, tentativo {}", self.tentativi + 1);
+        sistema::mostra("ASCII Zoo", &testo, crate::aggiornamenti::PAGINA, tx);
+        self.in_corso = Some(Tentativo { versione: v.to_string(), rx, partito: Instant::now(), risposto: false });
+        self.risposte();
+    }
+
+    /// le risposte del sistema arrivate finora
+    fn risposte(&mut self) {
+        let Some(t) = &mut self.in_corso else { return };
+        let v = t.versione.clone();
+        loop {
+            let r = match t.rx.try_recv() {
+                Ok(r) => r,
+                Err(TryRecvError::Empty) if t.partito.elapsed() <= ASCOLTA => return,
+                Err(e) => {
+                    // nessuna risposta in tempo (o nessuna e basta): si riprova
+                    if !t.risposto {
+                        zoo_log!("notifica: nessuna risposta dal sistema ({e:?}), si riprova");
+                        self.tentativi += 1;
+                        self.non_prima = Some(Instant::now() + attesa(self.tentativi));
+                    }
+                    self.in_corso = None;
+                    return;
+                }
+            };
+            t.risposto = true;
+            match r {
+                Ok(()) => {
+                    zoo_log!("notifica: versione {v} mostrata");
+                    self.fatta = Some(v.clone());
+                    self.tentativi = 0;
+                    self.non_prima = None;
+                }
+                Err(Errore::Spente(e)) => {
+                    zoo_log!("notifica: versione {v} non mostrata, {e}: non si riprova");
+                    self.fatta = Some(v.clone());
+                }
+                Err(Errore::Riprova(e)) => {
+                    self.tentativi += 1;
+                    if self.tentativi >= TENTATIVI {
+                        zoo_log!("notifica: versione {v} non mostrata ({e}), {} tentativi: basta per questo avvio", self.tentativi);
+                        self.fatta = Some(v.clone());
+                    } else {
+                        let dopo = attesa(self.tentativi);
+                        zoo_log!("notifica: versione {v} non mostrata ({e}), si riprova tra {} s", dopo.as_secs());
+                        self.fatta = None;
+                        self.non_prima = Some(Instant::now() + dopo);
+                    }
+                }
+            }
+        }
     }
 }
 
 #[cfg(windows)]
 mod sistema {
+    use super::{Errore, Esito};
+    use crate::shared::zoo_log;
+    use std::sync::mpsc::Sender;
     use windows::core::HSTRING;
     use windows::Data::Xml::Dom::XmlDocument;
-    use windows::UI::Notifications::{ToastNotification, ToastNotificationManager};
+    use windows::Foundation::TypedEventHandler;
+    use windows::UI::Notifications::{
+        NotificationSetting, ToastDismissalReason, ToastDismissedEventArgs, ToastFailedEventArgs, ToastNotification,
+        ToastNotificationManager,
+    };
 
     /// l'AppUserModelID con cui Windows riconosce le notifiche di ASCII Zoo
     const AUMID: &str = "AsciiZoo.AsciiZoo";
+
+    thread_local! {
+        /// l'ultima notifica, tenuta viva finché Windows può ancora dire com'è andata
+        static ULTIMA: std::cell::RefCell<Option<ToastNotification>> = const { std::cell::RefCell::new(None) };
+    }
 
     /// i caratteri speciali dell'XML
     fn xml(s: &str) -> String {
@@ -44,57 +194,103 @@ mod sistema {
         Ok(())
     }
 
-    pub fn mostra(titolo: &str, testo: &str, link: &str) -> Result<(), String> {
+    fn riprova(e: windows::core::Error) -> Errore {
+        Errore::Riprova(e.to_string())
+    }
+
+    pub fn mostra(titolo: &str, testo: &str, link: &str, esito: Sender<Esito>) {
+        let r = prova(titolo, testo, link, &esito);
+        let _ = esito.send(r);
+    }
+
+    fn prova(titolo: &str, testo: &str, link: &str, esito: &Sender<Esito>) -> Esito {
         // le classi di WinRT vogliono COM acceso nel thread (all'avvio può non esserlo ancora);
         // "già acceso" va bene uguale
         unsafe {
             use windows::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED};
             let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
         }
-        registra().map_err(|e| format!("registro: {e}"))?;
-        let doc = XmlDocument::new().map_err(|e| e.to_string())?;
+        registra().map_err(|e| Errore::Riprova(format!("registro: {e}")))?;
+        let avvisi = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(AUMID)).map_err(riprova)?;
+        // spente nelle impostazioni di Windows: Show riuscirebbe, ma non si vedrebbe niente
+        match avvisi.Setting() {
+            Ok(NotificationSetting::Enabled) | Err(_) => {}
+            Ok(s) => {
+                return Err(Errore::Spente(
+                    match s {
+                        NotificationSetting::DisabledForApplication => "notifiche spente per ASCII Zoo nelle impostazioni di Windows",
+                        NotificationSetting::DisabledForUser => "notifiche spente nelle impostazioni di Windows",
+                        NotificationSetting::DisabledByGroupPolicy => "notifiche spente dall'amministratore",
+                        _ => "notifiche spente",
+                    }
+                    .into(),
+                ))
+            }
+        }
+        let doc = XmlDocument::new().map_err(riprova)?;
         let contenuto = format!(
             "<toast activationType=\"protocol\" launch=\"{}\"><visual><binding template=\"ToastGeneric\"><text>{}</text><text>{}</text></binding></visual></toast>",
             xml(link),
             xml(titolo),
             xml(testo)
         );
-        doc.LoadXml(&HSTRING::from(contenuto)).map_err(|e| e.to_string())?;
-        let toast = ToastNotification::CreateToastNotification(&doc).map_err(|e| e.to_string())?;
-        ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(AUMID))
-            .and_then(|n| n.Show(&toast))
-            .map_err(|e| e.to_string())
+        doc.LoadXml(&HSTRING::from(contenuto)).map_err(riprova)?;
+        let toast = ToastNotification::CreateToastNotification(&doc).map_err(riprova)?;
+        // Windows non è riuscito a mostrarla (dopo Show): si riprova
+        let tx = esito.clone();
+        let _ = toast.Failed(&TypedEventHandler::<ToastNotification, ToastFailedEventArgs>::new(move |_, a| {
+            let codice = a.as_ref().and_then(|a| a.ErrorCode().ok()).map(|c| format!("{:#010x}", c.0 as u32)).unwrap_or_default();
+            let _ = tx.send(Err(Errore::Riprova(format!("Windows non l'ha mostrata {codice}"))));
+            Ok(())
+        }));
+        // nel log: come se ne è andata (scaduta = si è vista ed è nel centro notifiche)
+        let _ = toast.Dismissed(&TypedEventHandler::<ToastNotification, ToastDismissedEventArgs>::new(|_, a| {
+            if let Some(r) = a.as_ref().and_then(|a| a.Reason().ok()) {
+                let come = match r {
+                    ToastDismissalReason::UserCanceled => "chiusa con un clic",
+                    ToastDismissalReason::TimedOut => "sparita da sola, resta nel centro notifiche",
+                    _ => "tolta",
+                };
+                zoo_log!("notifica: {come}");
+            }
+            Ok(())
+        }));
+        avvisi.Show(&toast).map_err(riprova)?;
+        ULTIMA.with(|u| *u.borrow_mut() = Some(toast));
+        Ok(())
     }
 }
 
 #[cfg(target_os = "macos")]
 mod sistema {
+    use super::{Errore, Esito};
+    use std::sync::mpsc::Sender;
+
     const SCRIPT: &str = r#"on run argv
   display notification (item 2 of argv) with title (item 1 of argv)
 end run"#;
 
     /// (il link no: una notifica di AppleScript cliccata apre Script Editor, non il link)
-    pub fn mostra(titolo: &str, testo: &str, _link: &str) -> Result<(), String> {
-        let s = std::process::Command::new("/usr/bin/osascript")
+    pub fn mostra(titolo: &str, testo: &str, _link: &str, esito: Sender<Esito>) {
+        let r = std::process::Command::new("/usr/bin/osascript")
             .arg("-e")
             .arg(SCRIPT)
             .arg(titolo)
             .arg(testo)
             .status()
-            .map_err(|e| e.to_string())?;
-        if s.success() {
-            Ok(())
-        } else {
-            Err(format!("osascript: {s}"))
-        }
+            .map_err(|e| Errore::Riprova(e.to_string()))
+            .and_then(|s| if s.success() { Ok(()) } else { Err(Errore::Riprova(format!("osascript: {s}"))) });
+        let _ = esito.send(r);
     }
 }
 
 #[cfg(target_os = "linux")]
 mod sistema {
+    use super::{Errore, Esito};
     use gtk::glib::prelude::*;
     use gtk::{gio, glib};
     use std::sync::atomic::{AtomicU32, Ordering};
+    use std::sync::mpsc::Sender;
     use std::sync::Mutex;
 
     const NOME: &str = "org.freedesktop.Notifications";
@@ -104,8 +300,17 @@ mod sistema {
     static ULTIMA: AtomicU32 = AtomicU32::new(0);
     static LINK: Mutex<String> = Mutex::new(String::new());
 
-    pub fn mostra(titolo: &str, testo: &str, link: &str) -> Result<(), String> {
-        let bus = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE).map_err(|e| e.to_string())?;
+    /// La risposta arriva dopo, dal ciclo di GTK: niente attese qui. Senza nessun demone delle
+    /// notifiche (all'accesso su Hyprland o sway può partire dopo di noi) D-Bus risponde
+    /// subito con un errore, e si riprova.
+    pub fn mostra(titolo: &str, testo: &str, link: &str, esito: Sender<Esito>) {
+        let bus = match gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE) {
+            Ok(b) => b,
+            Err(e) => {
+                let _ = esito.send(Err(Errore::Riprova(e.to_string())));
+                return;
+            }
+        };
         ascolta(&bus);
         if let Ok(mut l) = LINK.lock() {
             *l = link.to_string();
@@ -124,23 +329,30 @@ mod sistema {
             suggerimenti.end(),
             (-1i32).to_variant(),
         ]);
-        let r = bus
-            .call_sync(
-                Some(NOME),
-                PERCORSO,
-                NOME,
-                "Notify",
-                Some(&args),
-                glib::VariantTy::new("(u)").ok(),
-                gio::DBusCallFlags::NONE,
-                2000,
-                gio::Cancellable::NONE,
-            )
-            .map_err(|e| e.to_string())?;
-        if let Some((id,)) = r.get::<(u32,)>() {
-            ULTIMA.store(id, Ordering::SeqCst);
-        }
-        Ok(())
+        bus.call(
+            Some(NOME),
+            PERCORSO,
+            NOME,
+            "Notify",
+            Some(&args),
+            glib::VariantTy::new("(u)").ok(),
+            gio::DBusCallFlags::NONE,
+            10_000,
+            gio::Cancellable::NONE,
+            move |r| {
+                let r = match r {
+                    Ok(v) => match v.get::<(u32,)>() {
+                        Some((id,)) => {
+                            ULTIMA.store(id, Ordering::SeqCst);
+                            Ok(())
+                        }
+                        None => Err(Errore::Riprova("risposta strana dal demone".into())),
+                    },
+                    Err(e) => Err(Errore::Riprova(e.to_string())),
+                };
+                let _ = esito.send(r);
+            },
+        );
     }
 
     /// una volta sola: quando si clicca la notifica (ActionInvoked) si apre il link
@@ -166,5 +378,4 @@ mod sistema {
             );
         });
     }
-
 }

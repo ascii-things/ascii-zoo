@@ -1,0 +1,78 @@
+# Prova della notifica "È uscita la versione…" su Windows (CI, windows-latest), con il
+# programma vero (notifica.rs): una versione finta (ASCII_ZOO_AGGIORNAMENTI_FINTA) e subito,
+# senza i 30 secondi dopo l'avvio (ASCII_ZOO_AGGIORNAMENTI_SUBITO).
+# 1. con la notifica accesa: nel log "mostrata" (Show riuscito, notifiche accese per ASCII Zoo,
+#    nessun Failed), e una foto dello schermo con la notifica;
+# 2. riavviato: di nuovo (una a ogni avvio);
+# 3. con "Avvisa anche con una notifica a ogni accensione" spenta: nessun tentativo.
+# Foto e log in $Out (nell'artifact della prova del menu).
+
+param(
+    [string]$Exe = "app\target\release\ascii-zoo.exe",
+    [string]$Out = "menu-test\notifica"
+)
+$ErrorActionPreference = 'Stop'
+New-Item -ItemType Directory -Force $Out | Out-Null
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+
+$falliti = 0
+function Esito([bool]$cond, [string]$cosa) {
+    if ($cond) { Write-Host "OK  $cosa" } else { Write-Host "::error::NO  $cosa"; $script:falliti++ }
+}
+function Foto([string]$nome) {
+    try {
+        $r = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+        $b = New-Object System.Drawing.Bitmap $r.Width, $r.Height
+        $g = [System.Drawing.Graphics]::FromImage($b)
+        $g.CopyFromScreen($r.Location, [System.Drawing.Point]::Empty, $r.Size)
+        $b.Save((Join-Path $Out "$nome.png"), [System.Drawing.Imaging.ImageFormat]::Png)
+        $g.Dispose(); $b.Dispose()
+    } catch { Write-Host "::warning::foto $nome non riuscita: $_" }
+}
+
+$cfgPath = Join-Path $env:APPDATA 'AsciiZoo\config.json'
+New-Item -ItemType Directory -Force (Split-Path $cfgPath) | Out-Null
+$env:ASCII_ZOO_LOG = '1'
+$env:ASCII_ZOO_AGGIORNAMENTI_FINTA = '9.9.9'
+$env:ASCII_ZOO_AGGIORNAMENTI_SUBITO = '1'
+
+# un avvio: config, qualche secondo, foto; restituisce le righe del log
+function Giro([string]$nome, [string]$config) {
+    $config | Set-Content $cfgPath
+    $log = Join-Path $Out "$nome.log"
+    $app = Start-Process -FilePath $Exe -PassThru -RedirectStandardError $log -RedirectStandardOutput (Join-Path $Out "$nome-stdout.txt")
+    Start-Sleep -Seconds 5
+    Foto "$nome-5s"
+    Start-Sleep -Seconds 7
+    Foto "$nome-12s"
+    if (-not $app.HasExited) { Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue }
+    Start-Sleep -Milliseconds 800
+    $righe = @(Get-Content $log)
+    Write-Host "--- log ($nome) ---"
+    $righe | Where-Object { $_ -match 'notifica|aggiornamenti' } | ForEach-Object { Write-Host $_ }
+    return $righe
+}
+
+# quante notifiche di ASCII Zoo ci sono nel centro notifiche (WinRT: Windows PowerShell 5.1)
+function NelCentro {
+    $s = "[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null; " +
+         "[Windows.UI.Notifications.ToastNotificationManager]::History.GetHistory('AsciiZoo.AsciiZoo').Count"
+    try { return (powershell.exe -NoProfile -Command $s 2>&1 | Out-String).Trim() } catch { return "errore: $_" }
+}
+
+$base = '"pausa_batteria": false, "pausa_schermo_intero": false, "pausa_coperto": false'
+
+$r = Giro '1-accesa' "{$base, `"notifica_aggiornamenti`": true}"
+Esito (@($r | Where-Object { $_ -match 'notifica: versione 9\.9\.9 mostrata' }).Count -eq 1) "1: notifica mostrata"
+Write-Host "nel centro notifiche: $(NelCentro)"
+
+$r = Giro '2-riavvio' "{$base, `"notifica_aggiornamenti`": true}"
+Esito (@($r | Where-Object { $_ -match 'notifica: versione 9\.9\.9 mostrata' }).Count -eq 1) "2: riavviato, di nuovo mostrata"
+Write-Host "nel centro notifiche: $(NelCentro)"
+
+$r = Giro '3-spenta' "{$base, `"notifica_aggiornamenti`": false}"
+Esito (@($r | Where-Object { $_ -match 'notifica: versione' }).Count -eq 0) "3: notifica spenta, nessun tentativo"
+Esito (@($r | Where-Object { $_ -match 'nel menu la versione 9\.9\.9' }).Count -ge 1) "3: la voce nel menu c'è lo stesso"
+
+Write-Host "--- fine: $falliti controlli falliti ---"
+exit ([int]($falliti -gt 0))

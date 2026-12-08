@@ -119,7 +119,7 @@ Scene and animal files are code written by someone else, so inside the app the w
 on Windows SmartScreen says *"Windows protected your PC"* → **More info → Run anyway**;
 on macOS go to **System Settings → Privacy & Security → Open Anyway**.
 
-**Updating.** When a new version is out you get a system notification (once per version; on Windows and Linux clicking it opens the download page), and an item at the top of the tray menu opens the download page. Just start the new version: it closes the running one and takes its place (autostart too, if enabled).
+**Updating.** When a new version is out you get a system notification at every startup until you install it (on Windows and Linux clicking it opens the download page; if the system isn't ready to show it right after login, the app retries until it appears; turn it off with **Avvisa anche con una notifica a ogni accensione**), and an item at the top of the tray menu opens the download page. Just start the new version: it closes the running one and takes its place (autostart too, if enabled).
 
 **Can I trust the binary?** It's never committed to the repo: GitHub Actions builds it from the tagged source ([workflow](.github/workflows/build.yml), public logs), and every release ships a SHA256 and a GitHub provenance attestation:
 

@@ -49,6 +49,14 @@ jobs:
         timeout-minutes: 5
         run: ./.github/windows-menu-test/menu-test.ps1 -Exe app/target/release/ascii-zoo.exe -Out menu-test
 
+      # la notifica di una versione nuova (finta): mostrata a ogni avvio, niente se spenta
+      - name: Prova - la notifica della versione nuova
+        if: ${{ !cancelled() }}
+        continue-on-error: ${{ startsWith(github.ref, 'refs/tags/') }}
+        shell: pwsh
+        timeout-minutes: 3
+        run: ./.github/windows-menu-test/notifica-test.ps1 -Exe app/target/release/ascii-zoo.exe -Out menu-test/notifica
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:

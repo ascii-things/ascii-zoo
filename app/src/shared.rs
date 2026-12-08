@@ -496,6 +496,8 @@ pub struct Menus {
     aggiornamento_riga: PredefinedMenuItem,
     /// "Avvisa quando esce una versione nuova"
     pub aggiornamenti: CheckMenuItem,
+    /// "Avvisa anche con una notifica a ogni accensione" (grigia con l'avviso spento)
+    pub notifica: CheckMenuItem,
 }
 
 /// cosa deve fare il programma dopo una voce del menu
@@ -559,6 +561,8 @@ pub struct Core {
     controllo: crate::aggiornamenti::Controllo,
     /// la voce dell'aggiornamento è nel menu
     avviso_nel_menu: bool,
+    /// la notifica di sistema della versione nuova, a ogni avvio
+    notifica: crate::notifica::Avviso,
     /// La tua foto: quella salvata, come data URL per le pagine
     foto: Option<String>,
     /// La tua foto: il file appena scelto (data URL), da mandare alla pagina perché lo riduca
@@ -614,6 +618,7 @@ impl Core {
             menu: menu.clone(),
             controllo: Default::default(),
             avviso_nel_menu: false,
+            notifica: Default::default(),
             foto: crate::foto_sfondo::carica(),
             foto_da_ridurre: None,
             foto_in_arrivo: None,
@@ -1021,22 +1026,9 @@ impl Core {
     fn mostra_aggiornamento(&mut self) {
         let v = &self.cfg.versione_disponibile;
         let mostra = self.cfg.controlla_aggiornamenti && crate::aggiornamenti::piu_nuova(v);
-        // anche una notifica di sistema, una volta sola per ogni versione nuova
-        if mostra && self.cfg.versione_notificata != *v {
-            let v = v.clone();
-            crate::notifica::mostra(
-                "ASCII Zoo",
-                &if cfg!(target_os = "macos") {
-                    format!("È uscita la versione {v}: la scarichi dalla prima voce del menu dell'icona.")
-                } else {
-                    format!("È uscita la versione {v}: un clic qui per scaricarla (o la prima voce del menu dell'icona).")
-                },
-                crate::aggiornamenti::PAGINA,
-            );
-            self.cfg.versione_notificata = v;
-            self.cfg.save();
-        }
-        let v = &self.cfg.versione_disponibile;
+        // anche una notifica di sistema, una volta in ogni avvio (riprovando finché il
+        // sistema non la mostra)
+        self.notifica.giro((mostra && self.cfg.notifica_aggiornamenti).then_some(v.as_str()));
         let m = &self.menus;
         if mostra {
             m.aggiornamento.set_text(voce(&format!("È uscita la versione {v}: scaricala…")));
@@ -1339,7 +1331,13 @@ impl Core {
         }
         if id == m.aggiornamenti.id().0 {
             self.cfg.controlla_aggiornamenti = m.aggiornamenti.is_checked();
+            m.notifica.set_enabled(self.cfg.controlla_aggiornamenti);
             self.mostra_aggiornamento();
+            self.cfg.save();
+            return Esito::Niente;
+        }
+        if id == m.notifica.id().0 {
+            self.cfg.notifica_aggiornamenti = m.notifica.is_checked();
             self.cfg.save();
             return Esito::Niente;
         }
@@ -2075,6 +2073,12 @@ fn build_menu(cfg: &Config, solo_windows: bool) -> (Menu, Menus) {
         aggiornamento: IconMenuItem::new(voce("È uscita una versione nuova: scaricala…"), true, None, None),
         aggiornamento_riga: PredefinedMenuItem::separator(),
         aggiornamenti: CheckMenuItem::new("Avvisa quando esce una versione nuova", true, cfg.controlla_aggiornamenti, None),
+        notifica: CheckMenuItem::new(
+            "Avvisa anche con una notifica a ogni accensione",
+            cfg.controlla_aggiornamenti,
+            cfg.notifica_aggiornamenti,
+            None,
+        ),
     };
     // gli schermi veri arrivano con set_schermi: per ora come con uno solo
     // "La tua foto": una foto, o una cartella con le foto a turno
@@ -2108,6 +2112,7 @@ fn build_menu(cfg: &Config, solo_windows: bool) -> (Menu, Menus) {
     let _ = menu.append(&m.coperto);
     let _ = menu.append(&m.avvio);
     let _ = menu.append(&m.aggiornamenti);
+    let _ = menu.append(&m.notifica);
     // Windows e macOS: un sottomenu, la scena si sceglie da qui (Linux ha il suo, con i minuti)
     #[cfg(target_os = "linux")]
     let _ = solo_windows;

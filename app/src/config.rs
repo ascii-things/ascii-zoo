@@ -114,8 +114,8 @@ pub struct Config {
     /// l'ultima versione trovata su GitHub ("" = non si sa): resta nel menu anche dopo un
     /// riavvio, finché questa non è più vecchia
     pub versione_disponibile: String,
-    /// la versione nuova per cui si è già mostrata la notifica (una volta sola per versione)
-    pub versione_notificata: String,
+    /// con una versione nuova anche una notifica del sistema, a ogni avvio (vedi notifica.rs)
+    pub notifica_aggiornamenti: bool,
 }
 
 impl Default for Config {
@@ -167,7 +167,7 @@ impl Default for Config {
             controlla_aggiornamenti: true,
             aggiornamenti_ultimo: 0,
             versione_disponibile: String::new(),
-            versione_notificata: String::new(),
+            notifica_aggiornamenti: true,
         }
     }
 }
