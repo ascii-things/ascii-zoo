@@ -9,6 +9,8 @@
 //! finestre sul desktop è in `win` (Windows), `mac` (macOS) e `linux` (Linux).
 
 #![cfg_attr(windows, windows_subsystem = "windows")]
+// lo stato della finestra delle impostazioni è un json! grande (shared/impostazioni.rs)
+#![recursion_limit = "256"]
 
 mod aggiornamenti;
 mod config;
@@ -23,6 +25,8 @@ mod scene;
 mod shared;
 mod sveglia;
 
+#[cfg_attr(windows, path = "finestra_win.rs")]
+mod finestra;
 #[cfg_attr(target_os = "macos", path = "dialog_mac.rs")]
 #[cfg_attr(target_os = "linux", path = "dialog_linux.rs")]
 mod dialog;

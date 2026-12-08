@@ -24,7 +24,7 @@ use objc2_app_kit::{
 };
 use objc2_foundation::{ns_string, MainThreadMarker, NSArray, NSDictionary, NSNumber, NSPoint, NSRect, NSString};
 use tao::dpi::{PhysicalPosition, PhysicalSize};
-use tao::event::{Event, StartCause};
+use tao::event::{Event, StartCause, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy, EventLoopWindowTarget};
 use tao::platform::macos::{ActivationPolicy, EventLoopExtMacOS, WindowExtMacOS};
 use tao::window::{Window, WindowBuilder};
@@ -33,6 +33,7 @@ use tray_icon::{TrayIcon, TrayIconBuilder};
 use wry::{PageLoadEvent, WebView, WebViewBuilder};
 
 use crate::config::autostart;
+use crate::finestra::Finestra;
 use crate::{foto, power};
 use crate::stats::Stats;
 use crate::shared::{self, zoo_log, Core, Esito, Schermo, JS_START, JS_STOP, URL};
@@ -67,6 +68,8 @@ const K_CG_WINDOW_LIST_INCLUDING_WINDOW: u32 = 1 << 3;
 
 enum Evento {
     Menu(String),
+    /// un messaggio della finestra delle impostazioni
+    Impostazioni(String),
     PaginaPronta,
     /// clic sinistro in un'altra app, nel punto (x, y) in coordinate di Cocoa (punti, origine
     /// in basso a sinistra dello schermo principale), con il numero della finestra che lo riceve
@@ -176,6 +179,8 @@ struct App {
     monitor_mosse: Option<Retained<AnyObject>>,
     /// lo schermo (indice in `screens`) su cui è il puntatore, se è sul desktop
     puntatore_su: Option<usize>,
+    /// la finestra "Impostazioni…", se è aperta
+    impostazioni: Option<Finestra>,
 }
 
 /// Una finestra (di qualsiasi app) dal suo numero: livello, app, nome.
@@ -222,6 +227,55 @@ fn sul_desktop_log(x: f64, y: f64, numero_evento: isize, log: bool) -> bool {
 }
 
 impl App {
+    /// cosa fare dopo una voce del menu o un cambio dalla finestra delle impostazioni
+    fn esito(&mut self, e: Esito, target: &EventLoopWindowTarget<Evento>, control_flow: &mut ControlFlow) {
+        match e {
+            Esito::Cambiato(js) => {
+                if let Some(code) = js {
+                    self.js(&code);
+                }
+                self.check_power();
+                self.sync_clic();
+                self.sync_mosse();
+            }
+            Esito::Schermi => self.push_schermi(),
+            Esito::Foto => foto::scatta(self.screens.iter().map(|s| &s.webview)),
+            Esito::RiduciFoto => self.core.riduci_foto(self.screens.first().map(|s| &s.webview)),
+            Esito::FermaRotazione => self.core.chiedi_animale(self.screens.iter().map(|s| (s.id.as_str(), &s.webview))),
+            Esito::Ricarica => {
+                for s in &mut self.screens {
+                    s.paused = false;
+                    let _ = s.webview.load_url(URL);
+                }
+            }
+            Esito::Esci => {
+                self.impostazioni = None;
+                self.screens.clear();
+                self.tray = None;
+                *control_flow = ControlFlow::Exit;
+            }
+            Esito::Salvaschermo => salvaschermo::installa(),
+            Esito::Impostazioni => match &self.impostazioni {
+                Some(f) => f.davanti(),
+                None => {
+                    let p = self.proxy.clone();
+                    self.impostazioni = Finestra::apri(target, self.core.impostazioni_scure(), move |m| {
+                        let _ = p.send_event(Evento::Impostazioni(m));
+                    });
+                }
+            },
+            Esito::Niente => {}
+        }
+        self.aggiorna_impostazioni(false);
+    }
+
+    /// manda lo stato alla finestra delle impostazioni, se è aperta (`sempre`: anche se non è cambiato)
+    fn aggiorna_impostazioni(&mut self, sempre: bool) {
+        if let Some(f) = self.impostazioni.as_mut() {
+            f.aggiorna(&self.core.stato_impostazioni(), sempre);
+        }
+    }
+
     fn js(&self, code: &str) {
         for s in &self.screens {
             let _ = s.webview.evaluate_script(code);
@@ -608,6 +662,7 @@ pub fn run() {
         monitor_clic: None,
         monitor_mosse: None,
         puntatore_su: None,
+        impostazioni: None,
     };
     let mut giro: u32 = 0;
 
@@ -641,6 +696,7 @@ pub fn run() {
             if giro % GIRI_CONTROLLO == 0 {
                 app.check_screens(target, &proxy);
                 app.check_power(); // ricontrolla anche le pause
+                app.aggiorna_impostazioni(false);
             } else {
                 app.check_pause();
             }
@@ -649,33 +705,21 @@ pub fn run() {
         Event::UserEvent(Evento::PaginaPronta) => app.push_settings(),
         Event::UserEvent(Evento::Clic(x, y, numero)) => app.clic(x, y, numero),
         Event::UserEvent(Evento::Puntatore(x, y, numero)) => app.puntatore(x, y, numero),
-        Event::UserEvent(Evento::Menu(id)) => match app.core.on_menu(&id) {
-            Esito::Cambiato(js) => {
-                if let Some(code) = js {
-                    app.js(&code);
-                }
-                app.check_power();
-                app.sync_clic();
-                app.sync_mosse();
-            }
-            Esito::Schermi => app.push_schermi(),
-            Esito::Foto => foto::scatta(app.screens.iter().map(|s| &s.webview)),
-            Esito::RiduciFoto => app.core.riduci_foto(app.screens.first().map(|s| &s.webview)),
-            Esito::FermaRotazione => app.core.chiedi_animale(app.screens.iter().map(|s| (s.id.as_str(), &s.webview))),
-            Esito::Ricarica => {
-                for s in &mut app.screens {
-                    s.paused = false;
-                    let _ = s.webview.load_url(URL);
-                }
-            }
-            Esito::Esci => {
-                app.screens.clear();
-                app.tray = None;
-                *control_flow = ControlFlow::Exit;
-            }
-            Esito::Salvaschermo => salvaschermo::installa(),
-            Esito::Niente => {}
-        },
+        Event::UserEvent(Evento::Menu(id)) => {
+            let e = app.core.on_menu(&id);
+            app.esito(e, target, control_flow);
+        }
+        Event::UserEvent(Evento::Impostazioni(messaggio)) => {
+            let e = app.core.dalla_finestra(&messaggio);
+            app.esito(e, target, control_flow);
+            app.aggiorna_impostazioni(true);
+        }
+        Event::WindowEvent { window_id, event: WindowEvent::CloseRequested, .. }
+            if app.impostazioni.as_ref().is_some_and(|f| f.id() == window_id) =>
+        {
+            app.impostazioni = None;
+            zoo_log!("impostazioni: finestra chiusa");
+        }
         _ => {}
     });
 }

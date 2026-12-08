@@ -35,7 +35,7 @@ use std::time::{Duration, Instant};
 use gtk::prelude::*;
 use gtk::{gio, glib};
 use tao::dpi::{PhysicalPosition, PhysicalSize};
-use tao::event::{Event, StartCause};
+use tao::event::{Event, StartCause, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy, EventLoopWindowTarget};
 use tao::platform::unix::WindowExtUnix;
 use tao::window::{Window, WindowBuilder};
@@ -44,6 +44,7 @@ use tray_icon::{TrayIcon, TrayIconBuilder};
 use wry::{PageLoadEvent, WebView, WebViewBuilder, WebViewBuilderExtUnix};
 
 use crate::config::autostart;
+use crate::finestra::Finestra;
 use crate::{foto, power};
 use crate::shared::{self, zoo_log, Core, Esito, Schermo, JS_START, JS_STOP, URL};
 use crate::stats::Stats;
@@ -87,6 +88,8 @@ const GIRI_CONTROLLO: u32 = 4;
 
 enum Evento {
     Menu(String),
+    /// un messaggio della finestra delle impostazioni
+    Impostazioni(String),
     PaginaPronta,
     /// clic sul desktop dall'estensione di GNOME Shell: x, y, larghezza, altezza
     Clic(f64, f64, f64, f64),
@@ -652,9 +655,62 @@ struct App {
     /// su X11 solo perché l'estensione all'avvio non rispondeva: si passa al modo Wayland
     /// appena risponde (vedi riparti_su_wayland)
     x11_in_attesa: bool,
+    /// la finestra "Impostazioni…", se è aperta
+    impostazioni: Option<Finestra>,
 }
 
 impl App {
+    /// cosa fare dopo una voce del menu o un cambio dalla finestra delle impostazioni
+    fn esito(&mut self, e: Esito, target: &EventLoopWindowTarget<Evento>, proxy: &EventLoopProxy<Evento>, control_flow: &mut ControlFlow) {
+        match e {
+            Esito::Cambiato(js) => {
+                if let Some(code) = js {
+                    self.js(&code);
+                }
+                self.check_power();
+                self.sync_clic();
+            }
+            Esito::Schermi => self.push_schermi(),
+            Esito::Foto => foto::scatta(self.screens.iter().map(|s| &s.webview)),
+            Esito::RiduciFoto => self.core.riduci_foto(self.screens.first().map(|s| &s.webview)),
+            Esito::FermaRotazione => self.core.chiedi_animale(self.screens.iter().map(|s| (s.id.as_str(), &s.webview))),
+            Esito::Ricarica => {
+                for s in &mut self.screens {
+                    s.paused = false;
+                    let _ = s.webview.load_url(URL);
+                }
+            }
+            Esito::Esci => {
+                self.impostazioni = None;
+                self.salva.ferma(self.bus.as_ref(), "esco");
+                self.screens.clear();
+                self.tray = None;
+                *control_flow = ControlFlow::Exit;
+            }
+            Esito::Impostazioni => match &self.impostazioni {
+                Some(f) => f.davanti(),
+                None => {
+                    let p = proxy.clone();
+                    self.impostazioni = Finestra::apri(target, self.core.impostazioni_scure(), move |m| {
+                        let _ = p.send_event(Evento::Impostazioni(m));
+                    });
+                }
+            },
+            Esito::Salvaschermo | Esito::Niente => {} // lo screensaver c'è solo su Windows
+        }
+        self.aggiorna_impostazioni(false);
+    }
+
+    /// manda lo stato alla finestra delle impostazioni, se è aperta (`sempre`: anche se non è
+    /// cambiato), con le scelte dello screensaver (che qui ha il suo sottomenu)
+    fn aggiorna_impostazioni(&mut self, sempre: bool) {
+        if let Some(f) = self.impostazioni.as_mut() {
+            let mut stato = self.core.stato_impostazioni();
+            stato["salvaschermo"] = self.salva.stato();
+            f.aggiorna(&stato, sempre);
+        }
+    }
+
     fn modo(&self) -> Modo {
         if self.wayland {
             Modo::Estensione
@@ -1415,6 +1471,7 @@ pub fn run() {
         da_adottare: None,
         spenta_da: None,
         x11_in_attesa,
+        impostazioni: None,
     };
     app.sync_clic();
     let mut giro: u32 = 0;
@@ -1463,6 +1520,7 @@ pub fn run() {
                 app.giro_strato();
                 app.check_screens(target, &proxy);
                 app.check_power(); // ricontrolla anche le pause
+                app.aggiorna_impostazioni(false);
                 app.check_margini();
                 app.tieni_sotto();
                 if shared::log_attivo() && giro % (GIRI_CONTROLLO * 5) == 0 {
@@ -1499,32 +1557,27 @@ pub fn run() {
         Event::UserEvent(Evento::Menu(id)) if app.salva.on_menu(&id, &mut app.core.cfg, app.bus.as_ref()) => {
             app.check_pause();
         }
-        Event::UserEvent(Evento::Menu(id)) => match app.core.on_menu(&id) {
-            Esito::Cambiato(js) => {
-                if let Some(code) = js {
-                    app.js(&code);
-                }
-                app.check_power();
-                app.sync_clic();
-            }
-            Esito::Schermi => app.push_schermi(),
-            Esito::Foto => foto::scatta(app.screens.iter().map(|s| &s.webview)),
-            Esito::RiduciFoto => app.core.riduci_foto(app.screens.first().map(|s| &s.webview)),
-            Esito::FermaRotazione => app.core.chiedi_animale(app.screens.iter().map(|s| (s.id.as_str(), &s.webview))),
-            Esito::Ricarica => {
-                for s in &mut app.screens {
-                    s.paused = false;
-                    let _ = s.webview.load_url(URL);
+        Event::UserEvent(Evento::Menu(id)) => {
+            let e = app.core.on_menu(&id);
+            app.esito(e, target, &proxy, control_flow);
+        }
+        Event::UserEvent(Evento::Impostazioni(messaggio)) => {
+            // lo screensaver ha il suo sottomenu (salvaschermo_linux.rs): le sue scelte passano da lì
+            match app.salva.voce_per(&messaggio) {
+                Some(id) if app.salva.on_menu(&id, &mut app.core.cfg, app.bus.as_ref()) => app.check_pause(),
+                _ => {
+                    let e = app.core.dalla_finestra(&messaggio);
+                    app.esito(e, target, &proxy, control_flow);
                 }
             }
-            Esito::Esci => {
-                app.salva.ferma(app.bus.as_ref(), "esco");
-                app.screens.clear();
-                app.tray = None;
-                *control_flow = ControlFlow::Exit;
-            }
-            Esito::Salvaschermo | Esito::Niente => {} // lo screensaver c'è solo su Windows
-        },
+            app.aggiorna_impostazioni(true);
+        }
+        Event::WindowEvent { window_id, event: WindowEvent::CloseRequested, .. }
+            if app.impostazioni.as_ref().is_some_and(|f| f.id() == window_id) =>
+        {
+            app.impostazioni = None;
+            zoo_log!("impostazioni: finestra chiusa");
+        }
         _ => {}
     });
 }

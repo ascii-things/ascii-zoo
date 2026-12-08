@@ -21,6 +21,7 @@ pub const INDACO: [u8; 3] = [91, 108, 255];
 pub const ACQUA: [u8; 3] = [51, 214, 192];
 pub const LAVANDA: [u8; 3] = [165, 139, 255];
 pub const ROSSO: [u8; 3] = [255, 107, 107];
+pub const ACCIAIO: [u8; 3] = [148, 170, 204];
 const BIANCO: [u8; 3] = [255, 255, 255];
 
 /// L'icona di una voce del menu dal suo nome (quello scritto in shared.rs): la chiave per
@@ -41,6 +42,7 @@ pub fn per_voce(testo: &str) -> Option<&'static str> {
         "Esci" => "esci",
         "La tua foto" => "la_tua_foto",
         "Apri la cartella delle scene…" => "cartella",
+        "Impostazioni…" => "impostazioni",
         t if t.starts_with("Pomodoro") => "pomodoro",
         t if t.starts_with("È uscita") => "aggiornamento",
         _ => return None,
@@ -66,6 +68,7 @@ pub fn emoji(chiave: &str) -> &'static str {
         "aggiornamento" => "🎁",
         "la_tua_foto" => "🖼️",
         "cartella" => "📂",
+        "impostazioni" => "⚙️",
         _ => "✨",
     }
 }
@@ -89,6 +92,7 @@ pub fn colore(chiave: &str) -> [u8; 3] {
         "aggiornamento" => AMBRA,
         "la_tua_foto" => FOGLIA,
         "cartella" => AMBRA,
+        "impostazioni" => ACCIAIO,
         _ => SOLE,
     }
 }
@@ -329,6 +333,18 @@ pub fn disegna(chiave: &str, n: usize) -> Option<Vec<u8>> {
             t.colora(AMBRA, 1.0, |p| riquadro(p, 1.4, 4.6, 14.6, 13.4, 1.5));
             t.colora([255, 214, 130], 1.0, |p| riquadro(p, 1.4, 6.6, 14.6, 13.4, 1.5));
         }
+        "impostazioni" => {
+            // un ingranaggio: 8 denti, il buco in mezzo
+            let v: Vec<Punto> = (0..32)
+                .map(|k| {
+                    let g = (k as f32 * 11.25 - 5.6).to_radians();
+                    let r = if k % 4 < 2 { 7.2 } else { 5.3 };
+                    (8.0 + r * g.cos(), 8.0 + r * g.sin())
+                })
+                .collect();
+            t.colora(ACCIAIO, 1.0, |p| poligono(p, &v) - 0.2);
+            t.buca(|p| cerchio(p, (8.0, 8.0), 2.3));
+        }
         _ => return None,
     }
     Some(t.rgba())
@@ -336,9 +352,9 @@ pub fn disegna(chiave: &str, n: usize) -> Option<Vec<u8>> {
 
 /// tutte le chiavi, per le prove
 #[cfg(test)]
-pub const TUTTE: [&str; 15] = [
+pub const TUTTE: [&str; 16] = [
     "sfondo", "rotazione", "nomi", "widget", "pomodoro", "tema", "fotogrammi", "orologio", "screensaver", "foto",
-    "ricarica", "esci", "aggiornamento", "la_tua_foto", "cartella",
+    "ricarica", "esci", "aggiornamento", "la_tua_foto", "cartella", "impostazioni",
 ];
 
 #[cfg(test)]

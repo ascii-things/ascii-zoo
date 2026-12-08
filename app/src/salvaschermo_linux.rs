@@ -319,6 +319,29 @@ impl Salvaschermo {
         }
     }
 
+    /// per la finestra delle impostazioni: le scelte del sottomenu ([valore, nome]); quelle
+    /// fatte sono nella config (salvaschermo_minuti, salvaschermo_scena)
+    pub fn stato(&self) -> serde_json::Value {
+        serde_json::json!({
+            "minuti": self.minuti.iter().map(|(n, v)| serde_json::json!([n, v.text()])).collect::<Vec<_>>(),
+            "scene": self.scene.iter().map(|(id, v)| serde_json::json!([id, v.text()])).collect::<Vec<_>>(),
+        })
+    }
+
+    /// La voce di questo sottomenu che fa quello che chiede un messaggio della finestra delle
+    /// impostazioni (`{"chiave": "salvaschermo_minuti", "valore": 5}`, `"salvaschermo_scena"`,
+    /// `{"azione": "prova_salvaschermo"}`): si passa a `on_menu` come un clic
+    pub fn voce_per(&self, messaggio: &str) -> Option<String> {
+        let v: serde_json::Value = serde_json::from_str(messaggio).ok()?;
+        let voce = match (v["chiave"].as_str(), v["azione"].as_str()) {
+            (Some("salvaschermo_minuti"), _) => self.minuti.iter().find(|(n, _)| Some(u64::from(*n)) == v["valore"].as_u64())?.1.id(),
+            (Some("salvaschermo_scena"), _) => self.scene.iter().find(|(id, _)| Some(id.as_str()) == v["valore"].as_str())?.1.id(),
+            (_, Some("prova_salvaschermo")) => self.prova.id(),
+            _ => return None,
+        };
+        Some(voce.0.clone())
+    }
+
     /// una voce del menu: true se era di questo sottomenu
     pub fn on_menu(&mut self, id: &str, cfg: &mut Config, bus: Option<&gio::DBusConnection>) -> bool {
         if let Some(i) = self.minuti.iter().position(|(_, v)| v.id().0 == id) {

@@ -45,6 +45,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 use wry::{PageLoadEvent, WebContext, WebView, WebViewBuilder};
 
 use crate::config::autostart;
+use crate::finestra::{self, Finestra};
 use crate::shared::{self, zoo_log, Core, Esito, Schermo, JS_START, JS_STOP, URL};
 use crate::stats::Stats;
 use crate::{desktop, foto, power};
@@ -112,6 +113,8 @@ struct App {
     hook: Option<HHOOK>,
     /// lo schermo (indice in `screens`) su cui è il puntatore, se è sul desktop
     puntatore_su: Option<usize>,
+    /// la finestra "Impostazioni…", se è aperta
+    impostazioni: Option<Finestra>,
 }
 
 thread_local! {
@@ -319,7 +322,13 @@ impl App {
     }
 
     fn on_menu(&mut self, id: &str) {
-        match self.core.on_menu(id) {
+        let e = self.core.on_menu(id);
+        self.esito(e);
+    }
+
+    /// cosa fare dopo una voce del menu o un cambio dalla finestra delle impostazioni
+    fn esito(&mut self, e: Esito) {
+        match e {
             Esito::Cambiato(js) => {
                 if let Some(code) = js {
                     self.js(&code);
@@ -338,10 +347,41 @@ impl App {
                 }
             }
             Esito::Salvaschermo => ascii_dreams::installa(),
+            Esito::Impostazioni => match &self.impostazioni {
+                Some(f) => f.davanti(),
+                None => {
+                    self.impostazioni =
+                        Finestra::apri(self.hinst, self.ctl, self.core.impostazioni_scure(), profilo_webview());
+                }
+            },
             Esito::Esci => unsafe {
+                self.impostazioni = None;
                 let _ = DestroyWindow(self.ctl);
             },
             Esito::Niente => {}
+        }
+        self.aggiorna_impostazioni(false);
+    }
+
+    /// manda lo stato alla finestra delle impostazioni, se è aperta (`sempre`: anche se non è cambiato)
+    fn aggiorna_impostazioni(&mut self, sempre: bool) {
+        if let Some(f) = self.impostazioni.as_mut() {
+            f.aggiorna(&self.core.stato_impostazioni(), sempre);
+        }
+    }
+
+    /// la finestra delle impostazioni: chiusa con la X, o messaggi dalla pagina
+    fn leggi_impostazioni(&mut self) {
+        if finestra::chiusa() {
+            self.impostazioni = None;
+        }
+        for m in finestra::messaggi() {
+            if self.impostazioni.is_none() {
+                break;
+            }
+            let e = self.core.dalla_finestra(&m);
+            self.esito(e);
+            self.aggiorna_impostazioni(true);
         }
     }
 
@@ -354,6 +394,7 @@ impl App {
 
     fn tick(&mut self) {
         self.leggi_menu();
+        self.leggi_impostazioni();
         // "Rotazione > Spenta": la pagina ha detto quale animale mostra
         if self.core.risposta_animale() {
             self.push_schermi();
@@ -394,6 +435,7 @@ impl App {
         if self.ticks % 8 == 0 {
             self.check_power(); // ricontrolla anche le pause
             self.check_margini();
+            self.aggiorna_impostazioni(false);
         } else if self.ticks % 2 == 0 {
             // le pause ogni mezzo secondo: quando si scopre il desktop l'animazione riparte subito
             self.check_pause();
@@ -625,6 +667,16 @@ unsafe extern "system" fn control_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPA
             REBUILD.store(true, Ordering::SeqCst);
             LRESULT(0)
         }
+        finestra::WM_IMPOSTAZIONI => {
+            APP.with(|a| {
+                if let Ok(mut a) = a.try_borrow_mut() {
+                    if let Some(app) = a.as_mut() {
+                        app.leggi_impostazioni();
+                    }
+                }
+            });
+            LRESULT(0)
+        }
         menu::WM_PROVA_MENU => {
             menu::apri_per_prova(wp.0 as i32, lp.0 as i32);
             LRESULT(0)
@@ -791,6 +843,7 @@ pub fn run() {
                 stats: Stats::default(),
                 hook: None,
                 puntatore_su: None,
+                impostazioni: None,
             })
         });
         APP.with(|a| {

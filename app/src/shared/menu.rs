@@ -134,6 +134,8 @@ pub struct Menus {
     /// il menu "Sfondo" (vedi riempi_sfondo) e, con due o più schermi, i sottomenu degli schermi
     pub(super) sfondo_sub: Submenu,
     pub(super) sfondo_schermi: Vec<SfondoSchermo>,
+    /// "Impostazioni…": la finestra con tutte le impostazioni (shared/impostazioni.rs)
+    pub impostazioni: IconMenuItem,
     /// "Apri la cartella delle scene…" in fondo al menu "Sfondo"
     pub scene_cartella: IconMenuItem,
     /// il sottomenu "La tua foto", sopra "Apri la cartella delle scene…"
@@ -255,6 +257,12 @@ pub(super) fn etichetta_conto(cfg: &Config) -> String {
 
 /// icona dell'area di notifica / barra dei menu: una piccola koi arancione e bianca
 pub fn tray_icon_image() -> Icon {
+    let (px, n) = icona_rgba();
+    Icon::from_rgba(px, n, n).expect("icona")
+}
+
+/// la koi dell'icona, 32×32 RGBA (anche per la finestra delle impostazioni)
+pub fn icona_rgba() -> (Vec<u8>, u32) {
     const N: u32 = 32;
     let mut px = vec![0u8; (N * N * 4) as usize];
     for y in 0..N {
@@ -273,7 +281,7 @@ pub fn tray_icon_image() -> Icon {
             px[i..i + 4].copy_from_slice(&[r, g, b, 255]);
         }
     }
-    Icon::from_rgba(px, N, N).expect("icona")
+    (px, N)
 }
 
 /// voce del menu dei nomi: "Koi: KARPISA…" oppure "Farfalle: (nessuno)…"
@@ -531,6 +539,7 @@ pub(super) fn build_menu(cfg: &Config, solo_windows: bool) -> (Menu, Menus) {
         sfondo_sub: sub,
         sfondo_schermi: Vec::new(),
         scene_cartella,
+        impostazioni: IconMenuItem::new(voce("Impostazioni…"), true, None, None),
         foto_sub: Submenu::new(voce("La tua foto"), true),
         foto_scegli: MenuItem::new("Scegli la foto…", true, None),
         foto_scegli_cartella: MenuItem::new("Scegli una cartella di foto…", true, None),
@@ -652,6 +661,7 @@ pub(super) fn build_menu(cfg: &Config, solo_windows: bool) -> (Menu, Menus) {
         let _ = menu.append(&salva_sub);
     }
     let _ = menu.append(&PredefinedMenuItem::separator());
+    let _ = menu.append(&m.impostazioni);
     let _ = menu.append(&m.foto);
     let _ = menu.append(&m.ricarica);
     let _ = menu.append(&m.esci);

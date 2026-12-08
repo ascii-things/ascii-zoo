@@ -10,6 +10,7 @@
 //! - `rotazione`: lo sfondo di ogni schermo
 //! - `tua_foto`: "La tua foto"
 //! - `azioni`: cosa fare quando si sceglie una voce del menu
+//! - `impostazioni`: ogni cambio per valore (dal menu e dalla finestra "Impostazioni…")
 
 use tray_icon::menu::{CheckMenuItem, IconMenuItem, Menu, MenuItem, MenuItemKind, PredefinedMenuItem, Submenu};
 use tray_icon::Icon;
@@ -84,6 +85,7 @@ pub fn log_pagina_pronta(webview: &wry::WebView, schermo: &str) {
 }
 
 mod azioni;
+mod impostazioni;
 mod menu;
 mod nucleo;
 mod pagina;
@@ -92,6 +94,7 @@ mod scelte;
 mod sfondi;
 mod tua_foto;
 
+pub use impostazioni::*;
 pub use menu::*;
 pub use pagina::*;
 pub use scelte::*;
@@ -128,6 +131,8 @@ pub enum Esito {
     /// cambiato qualcosa che dipende dallo schermo: a ogni pagina va mandato js_schermo
     Schermi,
     Ricarica,
+    /// aprire la finestra delle impostazioni (o portarla davanti, se è già aperta)
+    Impostazioni,
     /// installare lo screensaver e aprire le sue impostazioni di sistema
     Salvaschermo,
     /// salvare una foto di ogni schermo (vedi `foto::scatta`)
