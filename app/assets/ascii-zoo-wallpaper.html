@@ -339,6 +339,20 @@ h1 {
     posizione: ['centro', 'alto', 'basso'], colore: ['bianco', 'animale', 'ambra', 'verde', 'azzurro']
   };
 
+  // Un formato di Intl per il fuso orario z (es. 'Asia/Tokyo'), fatto una volta sola; null se
+  // il browser non lo conosce (allora l'orologio resta all'ora del PC)
+  var FORMATI = {};
+  function formatoFuso(z) {
+    if (!Object.prototype.hasOwnProperty.call(FORMATI, z)) {
+      try {
+        FORMATI[z] = new Intl.DateTimeFormat('en-US', {
+          timeZone: z, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric'
+        });
+      } catch (e) { FORMATI[z] = null; }
+    }
+    return FORMATI[z];
+  }
+
   // Orologio a sette segmenti (a..g): quali segmenti accende ogni cifra
   var DIGITS = ['abcdef', 'bc', 'abdeg', 'abcdg', 'bcfg', 'acdfg', 'acdefg', 'abc', 'abcdefg', 'abcdfg'];
   var SEGS = 'abcdefg';
@@ -4869,7 +4883,7 @@ h1 {
     this.names = { koi: 'KARPISA' };
     this.named = null;
     this.clockOn = !!opts.clock;
-    this.clockOpz = { stile: 'segmenti', dimensione: 'medio', posizione: 'centro', colore: 'bianco', data: true };
+    this.clockOpz = { stile: 'segmenti', dimensione: 'medio', posizione: 'centro', colore: 'bianco', data: true, fuso: '', citta: '' };
     this.clock = null;
     this.clockStr = '';
     this.clockPrev = '';
@@ -5578,13 +5592,15 @@ h1 {
     var r = pixel ? H / 7 * 0.5 : Math.max(o.stile === 'sottile' ? 0.6 : 0.9, H * (o.stile === 'sottile' ? 0.05 : o.stile === 'grassetto' ? 0.12 : 0.08));
     var gap = Math.max(2, Math.round(H * 0.2)), cb = Math.max(5, Math.round(H * 0.55)) | 1;
     var dm = Math.max(1, Math.ceil(20 / this.cell * Math.sqrt(k))), dg = Math.max(2, Math.round(H * 0.22));
-    var alto = H + (o.data ? dg + dm : 0), total = W * 4 + gap * 2 + cb;
+    // con un altro fuso la riga sotto c'è sempre: almeno la città, se no non si sa che ora è
+    var riga = o.data || !!o.fuso;
+    var alto = H + (riga ? dg + dm : 0), total = W * 4 + gap * 2 + cb;
     // in alto e in basso non proprio sul bordo: lì ci sono barre, dock e widget
     var f = o.posizione === 'alto' ? 0.14 : o.posizione === 'basso' ? 0.84 : 0.5;
     var x0 = Math.round((cols - total) / 2), y0 = Math.round((rows - alto) * f);
     var xs = [x0, x0 + W + gap, x0 + 2 * W + gap + cb, x0 + 3 * W + 2 * gap + cb];
     this.clock = {
-      H: H, W: W, r: r, xs: xs, y0: y0, dm: dm, dateY: y0 + H + dg, pixel: pixel, data: o.data,
+      H: H, W: W, r: r, xs: xs, y0: y0, dm: dm, dateY: y0 + H + dg, pixel: pixel, data: riga,
       colonX: x0 + 2 * W + gap + cb / 2, cx: x0 + total / 2, cy: 0, dateX: 0, box: null,
       seg: xs.map(function (ox) { return segments(ox, y0, W, H, r); })
     };
@@ -5603,14 +5619,24 @@ h1 {
     C.cy = (b.y0 + b.y1) / 2;
   };
 
-  // legge l'ora; true se il minuto è cambiato
+  // legge l'ora (nel fuso dello schermo, se ne ha uno); true se il minuto è cambiato
   Zoo.prototype.readClock = function () {
-    var d = new Date(), s = ('0' + d.getHours()).slice(-2) + ('0' + d.getMinutes()).slice(-2);
+    var d = new Date(), o = this.clockOpz, z = o.fuso ? formatoFuso(o.fuso) : null, giorno = d, hh = d.getHours(), mm = d.getMinutes();
+    if (z) {
+      var p = {};
+      z.formatToParts(d).forEach(function (x) { p[x.type] = x.value; });
+      hh = +p.hour % 24; mm = +p.minute;
+      // il giorno di là, per il nome del giorno e del mese
+      giorno = new Date(+p.year, +p.month - 1, +p.day, 12);
+    }
+    var s = ('0' + hh).slice(-2) + ('0' + mm).slice(-2);
     this.clockMs = d.getMilliseconds();
     if (s === this.clockStr) return false;
     this.clockPrev = this.clockStr || s;
     this.clockStr = s;
-    this.dateStr = d.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' }).toUpperCase();
+    var data = giorno.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' }).toUpperCase();
+    var citta = z ? (o.citta || o.fuso.split('/').pop().replace(/_/g, ' ')).toUpperCase() : '';
+    this.dateStr = !citta ? data : o.data ? data + ' · ' + citta : citta;
     return true;
   };
 
@@ -5638,8 +5664,14 @@ h1 {
     var opz = this.clockOpz, nuove = {};
     Object.keys(OROLOGIO).forEach(function (k) { nuove[k] = OROLOGIO[k].indexOf(o[k]) >= 0 ? o[k] : opz[k]; });
     nuove.data = o.data === undefined ? opz.data : o.data === true || o.data === 'true';
+    // il fuso orario di questo schermo ('' = quello del PC) e la città, scritta sotto l'ora
+    var fuso = o.fuso === undefined ? opz.fuso : typeof o.fuso === 'string' && o.fuso && formatoFuso(o.fuso) ? o.fuso : '';
+    nuove.fuso = fuso;
+    nuove.citta = !fuso ? '' : o.citta === undefined && fuso === opz.fuso ? opz.citta : String(o.citta || '').slice(0, 24);
     if (JSON.stringify(nuove) === JSON.stringify(opz)) return;
     var colore = nuove.colore !== opz.colore;
+    // ora e data (e la città) si rileggono da capo
+    if (nuove.fuso !== opz.fuso || nuove.citta !== opz.citta || nuove.data !== opz.data) this.clockStr = '';
     this.clockOpz = nuove;
     if (colore) this.buildAtlas(); // un colore che prima non era nell'atlante
     if (this.clockOn) this.rifaiOrologio();
@@ -6703,11 +6735,11 @@ h1 {
   var qo = /[?&]orologio=([^&#]*)/.exec(location.search);
   if (qo) zoo.setClock(!/^(0|no|off|false)$/i.test(qo[1]));
   // l'aspetto: ?orologio-stile=pixel&orologio-dimensione=grande&orologio-posizione=alto
-  // &orologio-colore=ambra&orologio-data=0
+  // &orologio-colore=ambra&orologio-data=0, e un altro fuso: &orologio-fuso=Asia/Tokyo&orologio-citta=Tokyo
   var aspetto = {};
-  ['stile', 'dimensione', 'posizione', 'colore', 'data'].forEach(function (k) {
+  ['stile', 'dimensione', 'posizione', 'colore', 'data', 'fuso', 'citta'].forEach(function (k) {
     var m = new RegExp('[?&]orologio-' + k + '=([^&#]*)').exec(location.search);
-    if (m) aspetto[k] = k === 'data' ? !/^(0|no|off|false)$/i.test(m[1]) : decodeURIComponent(m[1]).toLowerCase();
+    if (m) aspetto[k] = k === 'data' ? !/^(0|no|off|false)$/i.test(m[1]) : k === 'fuso' || k === 'citta' ? decodeURIComponent(m[1]) : decodeURIComponent(m[1]).toLowerCase();
   });
   zoo.setClockStyle(aspetto);
   // la neve delle feste: index.html?neve=0 la spegne, ?neve=sempre la fa cadere anche fuori stagione

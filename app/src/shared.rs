@@ -247,6 +247,33 @@ pub const OROLOGIO: [(&str, &[(&str, &str)]); 4] = [
 /// "Mostra l'orologio" e "Data sotto l'ora" di uno schermo (Config::orologio_schermi)
 const SI_NO: &[(&str, &str)] = &[("si", "Sì"), ("no", "No")];
 
+/// "Fuso orario" di uno schermo: un'altra città, con il suo nome sotto l'ora (il fuso come
+/// lo conosce Intl nella pagina; da ovest a est). Solo per schermo: lo screensaver segue
+/// "Tutti gli schermi" e resta all'ora del PC
+const FUSI: &[(&str, &str)] = &[
+    ("America/Los_Angeles", "Los Angeles"),
+    ("America/Mexico_City", "Città del Messico"),
+    ("America/Chicago", "Chicago"),
+    ("America/New_York", "New York"),
+    ("America/Sao_Paulo", "San Paolo"),
+    ("America/Argentina/Buenos_Aires", "Buenos Aires"),
+    ("UTC", "UTC"),
+    ("Europe/London", "Londra"),
+    ("Europe/Rome", "Roma"),
+    ("Africa/Cairo", "Il Cairo"),
+    ("Europe/Moscow", "Mosca"),
+    ("Asia/Dubai", "Dubai"),
+    ("Asia/Kolkata", "Nuova Delhi"),
+    ("Asia/Singapore", "Singapore"),
+    ("Asia/Shanghai", "Pechino"),
+    ("Asia/Tokyo", "Tokyo"),
+    ("Australia/Sydney", "Sydney"),
+    ("Pacific/Auckland", "Auckland"),
+];
+
+/// la prima voce di "Fuso orario" (un gruppo che "Tutti gli schermi" non ha)
+const COME_IL_PC: &str = "Come il PC";
+
 /// i gruppi dell'orologio di uno schermo: (chiave in Config::orologio_schermi, nome del
 /// sottomenu, scelte (valore, nome nel menu)); in mezzo quelli di OROLOGIO
 fn gruppi_orologio() -> Vec<(&'static str, &'static str, &'static [(&'static str, &'static str)])> {
@@ -255,6 +282,7 @@ fn gruppi_orologio() -> Vec<(&'static str, &'static str, &'static [(&'static str
         v.push((chiave, *nome, *scelte));
     }
     v.push(("data", "Data sotto l'ora", SI_NO));
+    v.push(("fuso", "Fuso orario", FUSI));
     v
 }
 
@@ -880,18 +908,21 @@ impl Core {
     }
 
     /// L'orologio di uno schermo: acceso o spento e l'aspetto (stile, dimensione, posizione,
-    /// colore, data), con le scelte sue se ci sono due o più schermi
+    /// colore, data, fuso orario), con le scelte sue se ci sono due o più schermi
     fn orologio_di(&self, schermo: &str) -> (bool, serde_json::Value) {
         let c = &self.cfg;
         let sue = if self.schermi.len() >= 2 { c.orologio_schermi.get(schermo) } else { None };
         let suo = |k: &str| sue.and_then(|x| x.get(k)).map(String::as_str);
         let si = |k: &str, tutti: bool| suo(k).map_or(tutti, |v| v == "si");
+        let fuso = suo("fuso").and_then(|f| FUSI.iter().find(|x| x.0 == f));
         let v = serde_json::json!({
             "stile": suo("stile").unwrap_or(&c.orologio_stile),
             "dimensione": suo("dimensione").unwrap_or(&c.orologio_dimensione),
             "posizione": suo("posizione").unwrap_or(&c.orologio_posizione),
             "colore": suo("colore").unwrap_or(&c.orologio_colore),
             "data": si("data", c.orologio_data),
+            "fuso": fuso.map_or("", |f| f.0),
+            "citta": fuso.map_or("", |f| f.1),
         });
         (si("mostra", c.orologio), v)
     }
@@ -923,7 +954,7 @@ impl Core {
     #[cfg(target_os = "linux")]
     fn orologio_al_salvaschermo(&self) {}
 
-    /// l'aspetto dell'orologio di uno schermo (stile, dimensione, posizione, colore, data)
+    /// l'aspetto dell'orologio di uno schermo (stile, dimensione, posizione, colore, data, fuso)
     pub fn js_orologio_aspetto(&self, schermo: &str) -> String {
         format!("window.zooSetting && zooSetting('orologioAspetto', {})", self.orologio_di(schermo).1)
     }
@@ -1846,7 +1877,8 @@ fn riempi_orologio(m: &mut Menus, cfg: &Config, schermi: &[Schermo]) {
             let gruppo = Submenu::new(nome, true);
             let suo = sue.and_then(|x| x.get(chiave)).map(String::as_str);
             let attuale = scelte.iter().position(|v| Some(v.0) == suo).map_or(0, |k| k + 1);
-            let voci: Vec<CheckMenuItem> = std::iter::once(COME_TUTTI)
+            let prima = if chiave == "fuso" { COME_IL_PC } else { COME_TUTTI };
+            let voci: Vec<CheckMenuItem> = std::iter::once(prima)
                 .chain(scelte.iter().map(|v| v.1))
                 .enumerate()
                 .map(|(k, nome)| CheckMenuItem::new(nome, true, k == attuale, None))
