@@ -121,6 +121,12 @@ impl Core {
         format!("window.zooSetting && zooSetting('posto', {v})")
     }
 
+    /// l'ambiente di Giorno e notte ("colline" se non è uno di AMBIENTI)
+    pub fn js_ambiente(&self) -> String {
+        let a = AMBIENTI.iter().find(|a| a.0 == self.cfg.ambiente).map_or("colline", |a| a.0);
+        format!("window.zooSetting && zooSetting('ambiente', {})", json!(a))
+    }
+
     /// Finita l'anteprima di un'altra ora (finestra chiusa): lo script che rimette l'ora vera
     /// (o quella delle prove, ASCII_ZOO_ORA)
     pub fn fine_anteprima(&mut self) -> Option<String> {
@@ -468,6 +474,10 @@ impl Core {
                 self.metti_sveglia(minuti, testo);
                 Esito::Niente
             }
+            "ambiente" => {
+                c.ambiente = tra(&AMBIENTI, testo?)?.to_string();
+                Esito::Cambiato(Some(self.js_ambiente()))
+            }
             "posto" => {
                 c.posto = match v {
                     Value::Null => None,
@@ -764,6 +774,7 @@ impl Core {
             "notifica": c.notifica_aggiornamenti,
             "salvaschermo_minuti": c.salvaschermo_minuti,
             "posto": c.posto,
+            "ambiente": AMBIENTI.iter().find(|a| a.0 == c.ambiente).map_or("colline", |a| a.0),
             "salvaschermo_scena": c.salvaschermo_scena,
         });
         let scelte = json!({
@@ -774,6 +785,7 @@ impl Core {
             "cornici": coppie(&CORNICI),
             "angoli": coppie(&ANGOLI),
             "foto_minuti": coppie(&FOTO_MINUTI),
+            "ambienti": coppie(&AMBIENTI),
             "pomodori": POMODORI.iter().map(|p| json!([p.0, p.3])).collect::<Vec<_>>(),
             "orologio": gruppi,
             "nerd": nerd,

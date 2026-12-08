@@ -125,6 +125,8 @@ pub struct Config {
     /// dove sei, per il sole e la luna di Giorno e notte e di Città di notte: None = lo si
     /// indovina dal fuso orario del PC (come prima)
     pub posto: Option<Posto>,
+    /// l'ambiente sotto il cielo di Giorno e notte (shared::AMBIENTI): "" = colline
+    pub ambiente: String,
 }
 
 /// un posto sulla Terra scelto a mano (finestra Impostazioni… > Sfondo > Giorno e notte)
@@ -193,6 +195,7 @@ impl Default for Config {
             sveglia_ogni_giorno: false,
             sveglia_suonata: 0,
             posto: None,
+            ambiente: String::new(),
         }
     }
 }

@@ -102,6 +102,17 @@ pub const CORNICI: [(&str, &str); 3] = [
 pub const POMODORI: [(u32, u32, u32, &str); 2] =
     [(25, 5, 15, "25 min di lavoro, 5 di pausa"), (50, 10, 30, "50 min di lavoro, 10 di pausa")];
 
+/// l'ambiente sotto il cielo di Giorno e notte (finestra Impostazioni… > Sfondo): (valore per
+/// la pagina e per Config, nome). La città è il paesaggio Città di notte
+pub const AMBIENTI: [(&str, &str); 6] = [
+    ("colline", "Colline"),
+    ("montagna", "Montagna"),
+    ("pianura", "Pianura"),
+    ("mare", "Mare"),
+    ("deserto", "Deserto"),
+    ("paese", "Paese"),
+];
+
 /// "La tua foto > Cambia foto": (minuti, nome nel menu)
 pub const FOTO_MINUTI: [(u32, &str); 5] =
     [(5, "Ogni 5 minuti"), (15, "Ogni 15 minuti"), (30, "Ogni 30 minuti"), (60, "Ogni ora"), (1440, "Ogni giorno")];

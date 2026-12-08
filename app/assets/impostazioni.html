@@ -548,6 +548,8 @@ textarea { width: 100%; min-height: 64px; resize: vertical; }
     function nelProgrammaAnteprima() { return anteprimaMin !== null && Date.now() - anteprimaQuando < 1500; }
     aggiorna.push(metti); metti();
     return carta('Giorno e notte, Città di notte', [
+      riga('Ambiente', 'Cosa c\'è sotto il cielo di Giorno e notte. La città è il paesaggio Città di notte.',
+        tendina(S.scelte.ambienti, 'ambiente', function (v) { imposta('ambiente', v); })),
       riga('Dove sei', 'Il sole e la luna sono dove sono adesso in quel posto. Nessuna posizione viene chiesta al PC o a internet.', sel),
       righeMano,
       el('div', { classe: 'riga colonna' }, [el('div', { classe: 'etichetta' }, [el('b', { testo: 'Anteprima del cielo' }),
@@ -853,6 +855,7 @@ textarea { width: 100%; min-height: 64px; resize: vertical; }
         cornici: [['ascii', '+-- ASCII --+'], ['linee', '┌── Linee ──┐'], ['arrotondata', '╭── Arrotondata ──╮']],
         angoli: [['basso-destra', 'In basso a destra'], ['basso-sinistra', 'In basso a sinistra'], ['alto-destra', 'In alto a destra'], ['alto-sinistra', 'In alto a sinistra']],
         foto_minuti: [[5, 'Ogni 5 minuti'], [15, 'Ogni 15 minuti'], [30, 'Ogni 30 minuti'], [60, 'Ogni ora'], [1440, 'Ogni giorno']],
+        ambienti: [['colline', 'Colline'], ['montagna', 'Montagna'], ['pianura', 'Pianura'], ['mare', 'Mare'], ['deserto', 'Deserto'], ['paese', 'Paese']],
         pomodori: [[25, '25 min di lavoro, 5 di pausa'], [50, '50 min di lavoro, 10 di pausa']],
         orologio: [
           { chiave: 'mostra', nome: 'Mostra l\'orologio', scelte: [['si', 'Sì'], ['no', 'No']] },
@@ -878,6 +881,7 @@ textarea { width: 100%; min-height: 64px; resize: vertical; }
         orologio_posizione: 'centro', orologio_colore: 'bianco', orologio_data: true, orologio_schermi: {}, sveglia: '07:30', sveglia_testo: 'riunione',
         sveglia_ogni: false, foto_minuti: 15, neve: true, koi: true, tema: 'scuro', fotogrammi: 30, pausa_batteria: true, pausa_schermo_intero: true,
         pausa_coperto: true, aggiornamenti: true, notifica: true, salvaschermo_minuti: 5, salvaschermo_scena: 'rotazione',
+        ambiente: 'mare',
         posto: /posto=mano/.test(qs) ? { lat: 45.07, lon: 7.2, nome: '' } : /posto/.test(qs) ? { lat: 45.46, lon: 9.19, nome: 'Milano' } : null
       },
       anteprima: false

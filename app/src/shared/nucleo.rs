@@ -372,6 +372,7 @@ impl Core {
         v.push(self.js_foto());
         v.push(self.js_puntatore());
         v.push(self.js_posto());
+        v.push(self.js_ambiente());
         // per le prove: Giorno e notte a un'altra ora (ASCII_ZOO_ORA=06:30 o "veloce")
         if let Ok(ora) = std::env::var("ASCII_ZOO_ORA") {
             v.push(format!("window.zooSetting && zooSetting('oraFinta', {})", serde_json::to_string(&ora).unwrap_or_default()));

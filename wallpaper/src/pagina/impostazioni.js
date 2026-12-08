@@ -3,6 +3,7 @@
     if (name === 'foto') { impostaFoto(val); return; }
     if (name === 'oraFinta') { zoo.oraFinta = typeof val === 'string' ? val : ''; return; }
     if (name === 'posto') { zoo.setPosto(val); return; }
+    if (name === 'ambiente') { zoo.ambiente = typeof val === 'string' ? val : ''; return; }
     // la sveglia suona: { ora: '07:30', testo: 'riunione', secondi: 60 }
     if (name === 'sveglia') {
       var sv = asObject(val);

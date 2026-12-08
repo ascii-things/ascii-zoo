@@ -29,6 +29,9 @@
   // e in un altro posto: index.html?posto=-33.9,151.2 (latitudine, longitudine)
   var qposto = /[?&]posto=(-?[0-9.]+),(-?[0-9.]+)/.exec(location.search);
   if (qposto) zoo.setPosto([+qposto[1], +qposto[2]]);
+  // e in un altro ambiente: index.html?ambiente=mare (colline, montagna, pianura, mare, deserto, paese)
+  var qamb = /[?&]ambiente=([a-z]+)/.exec(location.search);
+  if (qamb) zoo.ambiente = qamb[1];
   // la sveglia che suona, per le prove: index.html?sveglia=1
   if (/[?&]sveglia=1/.test(location.search)) setTimeout(function () { zoo.sveglia('07:30', 'riunione', 60); }, 1000);
   var qn = /[?&]neve=([^&#]*)/.exec(location.search);
