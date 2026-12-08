@@ -87,6 +87,10 @@ pub struct Config {
     pub orologio_colore: String,
     /// la data sotto l'ora
     pub orologio_data: bool,
+    /// l'orologio di uno schermo (id dello schermo → scelte sue), con due o più schermi: per
+    /// gruppo ("mostra", "stile", "dimensione", "posizione", "colore", "data") il valore suo
+    /// (per "mostra" e "data" "si" o "no"); un gruppo che non c'è segue quello di tutti
+    pub orologio_schermi: BTreeMap<String, BTreeMap<String, String>>,
     /// La tua foto da una cartella: le sue immagini a turno ("" = una foto sola)
     pub foto_cartella: String,
     /// ogni quanti minuti cambia la foto della cartella
@@ -152,6 +156,7 @@ impl Default for Config {
             orologio_posizione: "centro".into(),
             orologio_colore: "bianco".into(),
             orologio_data: true,
+            orologio_schermi: BTreeMap::new(),
             foto_cartella: String::new(),
             foto_minuti: 15,
             neve_feste: true,

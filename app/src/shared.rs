@@ -244,6 +244,27 @@ pub const OROLOGIO: [(&str, &[(&str, &str)]); 4] = [
     ("Colore", &[("bianco", "Bianco"), ("animale", "Come l'animale"), ("ambra", "Ambra"), ("verde", "Verde"), ("azzurro", "Azzurro")]),
 ];
 
+/// "Mostra l'orologio" e "Data sotto l'ora" di uno schermo (Config::orologio_schermi)
+const SI_NO: &[(&str, &str)] = &[("si", "Sì"), ("no", "No")];
+
+/// i gruppi dell'orologio di uno schermo: (chiave in Config::orologio_schermi, nome del
+/// sottomenu, scelte (valore, nome nel menu)); in mezzo quelli di OROLOGIO
+fn gruppi_orologio() -> Vec<(&'static str, &'static str, &'static [(&'static str, &'static str)])> {
+    let mut v = vec![("mostra", "Mostra l'orologio", SI_NO)];
+    for (chiave, (nome, scelte)) in ["stile", "dimensione", "posizione", "colore"].into_iter().zip(OROLOGIO.iter()) {
+        v.push((chiave, *nome, *scelte));
+    }
+    v.push(("data", "Data sotto l'ora", SI_NO));
+    v
+}
+
+/// "Orologio" > uno schermo (con due o più schermi): un sottomenu per gruppo di gruppi_orologio
+pub struct OrologioSchermo {
+    id: String,
+    /// (chiave, scelte, voci): la prima voce è "Come \"Tutti gli schermi\"", poi una per scelta
+    gruppi: Vec<(&'static str, &'static [(&'static str, &'static str)], Vec<CheckMenuItem>)>,
+}
+
 /// la scelta di un gruppo di OROLOGIO nelle impostazioni
 fn orologio_cfg(cfg: &mut Config, gruppo: usize) -> &mut String {
     match gruppo {
@@ -441,12 +462,16 @@ pub struct Menus {
     pub clic: CheckMenuItem,
     /// "Gli animali notano il puntatore"
     pub puntatore: CheckMenuItem,
-    /// "Orologio > Mostra l'orologio"
+    /// "Orologio" (riempi_orologio, poi di nuovo quando cambiano gli schermi)
+    orologio_sub: Submenu,
+    /// "Orologio > Mostra l'orologio" (con due o più schermi in "Tutti gli schermi")
     pub orologio: CheckMenuItem,
     /// "Orologio": le scelte dei sottomenu di OROLOGIO, (gruppo, posizione nel gruppo, voce)
     pub orologio_scelte: Vec<(usize, usize, CheckMenuItem)>,
     /// "Orologio > Data sotto l'ora"
     pub orologio_data: CheckMenuItem,
+    /// "Orologio" > ogni schermo, con due o più schermi
+    orologio_schermi: Vec<OrologioSchermo>,
     /// "Neve durante le feste"
     pub neve: CheckMenuItem,
     pub koi: CheckMenuItem,
@@ -849,8 +874,25 @@ impl Core {
         format!("window.zooSetting && zooSetting('fps', {n})")
     }
 
-    pub fn js_orologio(&self) -> String {
-        format!("window.zooSetting && zooSetting('orologio', {})", self.cfg.orologio)
+    /// L'orologio di uno schermo: acceso o spento e l'aspetto (stile, dimensione, posizione,
+    /// colore, data), con le scelte sue se ci sono due o più schermi
+    fn orologio_di(&self, schermo: &str) -> (bool, serde_json::Value) {
+        let c = &self.cfg;
+        let sue = if self.schermi.len() >= 2 { c.orologio_schermi.get(schermo) } else { None };
+        let suo = |k: &str| sue.and_then(|x| x.get(k)).map(String::as_str);
+        let si = |k: &str, tutti: bool| suo(k).map_or(tutti, |v| v == "si");
+        let v = serde_json::json!({
+            "stile": suo("stile").unwrap_or(&c.orologio_stile),
+            "dimensione": suo("dimensione").unwrap_or(&c.orologio_dimensione),
+            "posizione": suo("posizione").unwrap_or(&c.orologio_posizione),
+            "colore": suo("colore").unwrap_or(&c.orologio_colore),
+            "data": si("data", c.orologio_data),
+        });
+        (si("mostra", c.orologio), v)
+    }
+
+    pub fn js_orologio(&self, schermo: &str) -> String {
+        format!("window.zooSetting && zooSetting('orologio', {})", self.orologio_di(schermo).0)
     }
 
     /// Windows e macOS: lo screensaver (il .scr, o il modulo di macOS) legge le sue impostazioni
@@ -876,14 +918,9 @@ impl Core {
     #[cfg(target_os = "linux")]
     fn orologio_al_salvaschermo(&self) {}
 
-    /// l'aspetto dell'orologio (stile, dimensione, posizione, colore, data)
-    pub fn js_orologio_aspetto(&self) -> String {
-        let c = &self.cfg;
-        let v = serde_json::json!({
-            "stile": c.orologio_stile, "dimensione": c.orologio_dimensione, "posizione": c.orologio_posizione,
-            "colore": c.orologio_colore, "data": c.orologio_data,
-        });
-        format!("window.zooSetting && zooSetting('orologioAspetto', {v})")
+    /// l'aspetto dell'orologio di uno schermo (stile, dimensione, posizione, colore, data)
+    pub fn js_orologio_aspetto(&self, schermo: &str) -> String {
+        format!("window.zooSetting && zooSetting('orologioAspetto', {})", self.orologio_di(schermo).1)
     }
 
     /// la neve delle feste; ASCII_ZOO_NEVE=sempre la fa cadere anche fuori stagione (per le prove)
@@ -1075,11 +1112,14 @@ impl Core {
     }
 
     /// le impostazioni che cambiano da schermo a schermo (e la rotazione, che cambia insieme
-    /// all'animale quando si sceglie "Rotazione > Spenta" o un intervallo)
-    pub fn js_schermo(&self, schermo: &str) -> [String; 3] {
+    /// all'animale quando si sceglie "Rotazione > Spenta" o un intervallo): widget, orologio,
+    /// sfondo
+    pub fn js_schermo(&self, schermo: &str) -> [String; 5] {
         [
             self.js_widget(schermo),
             self.js_rotazione(schermo),
+            self.js_orologio_aspetto(schermo),
+            self.js_orologio(schermo),
             format!("window.zooSetting && zooSetting('animale', {})", self.animale_di(schermo)),
         ]
     }
@@ -1217,8 +1257,6 @@ impl Core {
             format!("window.zooSetting && zooSetting('vsync', {})", cfg!(target_os = "linux")),
             self.js_nomi(),
             self.js_rotazione(schermo),
-            self.js_orologio_aspetto(),
-            self.js_orologio(),
             self.js_neve(),
             format!(
                 "if (window.zooSetting) {{ zooSetting('inCarica', {in_carica}); zooSetting('koiInCarica', {}); }}",
@@ -1259,6 +1297,7 @@ impl Core {
             m.widget_schermi.push((s.id.clone(), item));
         }
         riempi_sfondo(m, &self.cfg, &schermi);
+        riempi_orologio(m, &self.cfg, &schermi);
         self.schermi = schermi;
         self.segna_widget_schermo();
     }
@@ -1420,8 +1459,28 @@ impl Core {
             self.cfg.save();
             return Esito::Schermi;
         }
-        // i widget cambiano da schermo a schermo: si rimandano a ognuno i suoi
-        let mut widget = false;
+        // "Orologio" > uno schermo: una scelta sua, o di nuovo come tutti
+        if let Some((os, g, k)) = m.orologio_schermi.iter().find_map(|os| {
+            os.gruppi.iter().enumerate().find_map(|(g, gr)| gr.2.iter().position(|x| x.id().0 == id).map(|k| (os, g, k)))
+        }) {
+            let (chiave, scelte, voci) = &os.gruppi[g];
+            for (j, v) in voci.iter().enumerate() {
+                v.set_checked(j == k);
+            }
+            let sue = self.cfg.orologio_schermi.entry(os.id.clone()).or_default();
+            if k == 0 {
+                sue.remove(*chiave);
+            } else {
+                sue.insert(chiave.to_string(), scelte[k - 1].0.to_string());
+            }
+            if sue.is_empty() {
+                self.cfg.orologio_schermi.remove(&os.id);
+            }
+            self.cfg.save();
+            return Esito::Schermi;
+        }
+        // i widget e l'orologio cambiano da schermo a schermo: si rimandano a ognuno i suoi
+        let mut per_schermo = false;
         let js = if let Some(i) = m.nomi.iter().position(|x| x.id().0 == id) {
             let Some(&Sfondo { id: sid, nome: label, .. }) = con_nome().nth(i) else { return Esito::Niente };
             let attuale = self.cfg.nomi.get(sid).cloned().unwrap_or_default();
@@ -1445,7 +1504,7 @@ impl Core {
             self.cfg.nota = pulisci_testo(&nuova, NOTA_MAX);
             self.menus.nota.set_text(etichetta_nota(&self.cfg.nota));
             {
-                widget = true;
+                per_schermo = true;
                 None
             }
         } else if id == m.conto.id().0 {
@@ -1454,13 +1513,13 @@ impl Core {
             }
             self.menus.conto.set_text(etichetta_conto(&self.cfg));
             {
-                widget = true;
+                per_schermo = true;
                 None
             }
         } else if id == m.statistiche.id().0 {
             self.cfg.widget_statistiche = m.statistiche.is_checked();
             {
-                widget = true;
+                per_schermo = true;
                 None
             }
         } else if [&m.pomodoro_avvia, &m.pomodoro_salta, &m.pomodoro_ferma].iter().any(|x| x.id().0 == id) {
@@ -1490,14 +1549,14 @@ impl Core {
         } else if id == m.musica.id().0 {
             self.cfg.widget_musica = m.musica.is_checked();
             {
-                widget = true;
+                per_schermo = true;
                 None
             }
         } else if m.nerd.iter().any(|(_, item)| item.id().0 == id) {
             self.cfg.widget_nerd =
                 m.nerd.iter().filter(|(_, item)| item.is_checked()).map(|(nid, _)| nid.to_string()).collect();
             {
-                widget = true;
+                per_schermo = true;
                 None
             }
         } else if let Some(i) = m.dimensioni.iter().position(|x| x.id().0 == id) {
@@ -1506,7 +1565,7 @@ impl Core {
                 item.set_checked(k == i);
             }
             {
-                widget = true;
+                per_schermo = true;
                 None
             }
         } else if let Some(i) = m.cornici.iter().position(|x| x.id().0 == id) {
@@ -1515,13 +1574,13 @@ impl Core {
                 item.set_checked(k == i);
             }
             {
-                widget = true;
+                per_schermo = true;
                 None
             }
         } else if id == m.sfondo_pieno.id().0 {
             self.cfg.widget_sfondo_pieno = m.sfondo_pieno.is_checked();
             {
-                widget = true;
+                per_schermo = true;
                 None
             }
         } else if let Some(i) = m.angoli.iter().position(|x| x.id().0 == id) {
@@ -1530,7 +1589,7 @@ impl Core {
                 item.set_checked(k == i);
             }
             {
-                widget = true;
+                per_schermo = true;
                 None
             }
         } else if let Some(i) = m.temi.iter().position(|x| x.id().0 == id) {
@@ -1554,7 +1613,8 @@ impl Core {
             Some(self.js_puntatore())
         } else if id == m.orologio.id().0 {
             self.cfg.orologio = m.orologio.is_checked();
-            Some(self.js_orologio())
+            per_schermo = true;
+            None
         } else if let Some(&(g, k, _)) = m.orologio_scelte.iter().find(|x| x.2.id().0 == id) {
             *orologio_cfg(&mut self.cfg, g) = OROLOGIO[g].1[k].0.to_string();
             for (g2, k2, item) in &self.menus.orologio_scelte {
@@ -1563,11 +1623,13 @@ impl Core {
                 }
             }
             self.orologio_al_salvaschermo();
-            Some(self.js_orologio_aspetto())
+            per_schermo = true;
+            None
         } else if id == m.orologio_data.id().0 {
             self.cfg.orologio_data = m.orologio_data.is_checked();
             self.orologio_al_salvaschermo();
-            Some(self.js_orologio_aspetto())
+            per_schermo = true;
+            None
         } else if id == m.neve.id().0 {
             self.cfg.neve_feste = m.neve.is_checked();
             Some(self.js_neve())
@@ -1599,7 +1661,7 @@ impl Core {
             return Esito::Niente;
         };
         self.cfg.save();
-        if widget {
+        if per_schermo {
             return Esito::Schermi;
         }
         Esito::Cambiato(js)
@@ -1743,12 +1805,20 @@ fn titolo_sfondo() -> &'static str {
     }
 }
 
-/// "Orologio": acceso o spento, un sottomenu per ogni gruppo di OROLOGIO, la data. Un valore
+/// Riempie il menu "Orologio" per questi schermi, come riempi_sfondo. Con uno solo: acceso o
+/// spento, un sottomenu per ogni gruppo di OROLOGIO, la data. Con due o più questi stanno in
+/// "Tutti gli schermi" (e valgono anche per lo screensaver), e ogni schermo ha un sottomenu
+/// per gruppo di gruppi_orologio, con in più "Come \"Tutti gli schermi\"". Un valore
 /// sconosciuto nella config vale come quello di serie (la pagina fa lo stesso)
-fn orologio_sub(m: &mut Menus, cfg: &Config) -> Submenu {
-    let sub = Submenu::new("Orologio", true);
-    let _ = sub.append(&m.orologio);
-    let _ = sub.append(&PredefinedMenuItem::separator());
+fn riempi_orologio(m: &mut Menus, cfg: &Config, schermi: &[Schermo]) {
+    while m.orologio_sub.remove_at(0).is_some() {}
+    let tutti = (schermi.len() >= 2).then(|| Submenu::new(TUTTI_GLI_SCHERMI, true));
+    let dove = tutti.as_ref().unwrap_or(&m.orologio_sub);
+    m.orologio = CheckMenuItem::new("Mostra l'orologio", true, cfg.orologio, None);
+    m.orologio_data = CheckMenuItem::new("Data sotto l'ora", true, cfg.orologio_data, None);
+    m.orologio_scelte.clear();
+    let _ = dove.append(&m.orologio);
+    let _ = dove.append(&PredefinedMenuItem::separator());
     let mut c = cfg.clone();
     for (g, (nome, scelte)) in OROLOGIO.iter().enumerate() {
         let gruppo = Submenu::new(*nome, true);
@@ -1760,10 +1830,39 @@ fn orologio_sub(m: &mut Menus, cfg: &Config) -> Submenu {
             let _ = gruppo.append(&item);
             m.orologio_scelte.push((g, k, item));
         }
-        let _ = sub.append(&gruppo);
+        let _ = dove.append(&gruppo);
     }
-    let _ = sub.append(&m.orologio_data);
-    sub
+    let _ = dove.append(&m.orologio_data);
+    m.orologio_schermi.clear();
+    let Some(tutti) = &tutti else { return };
+    let _ = m.orologio_sub.append(tutti);
+    for (n, s) in schermi.iter().enumerate() {
+        let sub = Submenu::new(nome_schermo(n, s), true);
+        let sue = cfg.orologio_schermi.get(&s.id);
+        let mut gruppi = Vec::new();
+        for (chiave, nome, scelte) in gruppi_orologio() {
+            let gruppo = Submenu::new(nome, true);
+            let suo = sue.and_then(|x| x.get(chiave)).map(String::as_str);
+            let attuale = scelte.iter().position(|v| Some(v.0) == suo).map_or(0, |k| k + 1);
+            let voci: Vec<CheckMenuItem> = std::iter::once(COME_TUTTI)
+                .chain(scelte.iter().map(|v| v.1))
+                .enumerate()
+                .map(|(k, nome)| CheckMenuItem::new(nome, true, k == attuale, None))
+                .collect();
+            let _ = gruppo.append(&voci[0]);
+            let _ = gruppo.append(&PredefinedMenuItem::separator());
+            for v in &voci[1..] {
+                let _ = gruppo.append(v);
+            }
+            let _ = sub.append(&gruppo);
+            if chiave == "mostra" {
+                let _ = sub.append(&PredefinedMenuItem::separator());
+            }
+            gruppi.push((chiave, scelte, voci));
+        }
+        let _ = m.orologio_sub.append(&sub);
+        m.orologio_schermi.push(OrologioSchermo { id: s.id.clone(), gruppi });
+    }
 }
 
 fn build_menu(cfg: &Config, solo_windows: bool) -> (Menu, Menus) {
@@ -1941,9 +2040,11 @@ fn build_menu(cfg: &Config, solo_windows: bool) -> (Menu, Menus) {
         widget_schermi_fissi: Vec::new(),
         clic: CheckMenuItem::new("Clic sul desktop agli animali", true, cfg.clic_desktop, None),
         puntatore: CheckMenuItem::new("Gli animali notano il puntatore", true, cfg.puntatore, None),
+        orologio_sub: Submenu::new("Orologio", true),
         orologio: CheckMenuItem::new("Mostra l'orologio", true, cfg.orologio, None),
         orologio_scelte: Vec::new(),
         orologio_data: CheckMenuItem::new("Data sotto l'ora", true, cfg.orologio_data, None),
+        orologio_schermi: Vec::new(),
         neve: CheckMenuItem::new("Neve durante le feste (1/12 – 6/1)", true, cfg.neve_feste, None),
         koi: CheckMenuItem::new("Koi nello stagno in carica (con \"A rotazione\")", true, cfg.koi_in_carica, None),
         batteria: CheckMenuItem::new("Pausa a batteria", true, cfg.pausa_batteria, None),
@@ -1995,7 +2096,8 @@ fn build_menu(cfg: &Config, solo_windows: bool) -> (Menu, Menus) {
     let _ = menu.append(&m.pomodoro_sub);
     let _ = menu.append(&tema_sub);
     let _ = menu.append(&fotogrammi_sub);
-    let _ = menu.append(&orologio_sub(&mut m, cfg));
+    riempi_orologio(&mut m, cfg, &[]);
+    let _ = menu.append(&m.orologio_sub);
     let _ = menu.append(&m.neve);
     let _ = menu.append(&m.koi);
     let _ = menu.append(&m.clic);
