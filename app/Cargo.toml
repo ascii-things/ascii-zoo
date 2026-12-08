@@ -26,6 +26,9 @@ ascii-dreams = { path = "../dreams" }
 version = "0.61"
 features = [
   "Win32_Foundation",
+  # la notifica di versione nuova (notifica.rs)
+  "Data_Xml_Dom",
+  "UI_Notifications",
   "Win32_Graphics_Dxgi",
   "Win32_Graphics_Gdi",
   "Win32_Security",

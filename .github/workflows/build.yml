@@ -88,6 +88,9 @@ jobs:
           if (-not (Select-String -Path scene-win.log -Pattern 'scena lucciole: "Lucciole"' -Quiet)) { Write-Error "lucciole.js non letta"; exit 1 }
           if (-not (Select-String -Path scene-win.log -Pattern 'mostra lucciole, tema chiaro' -Quiet)) { Write-Error "a pagina caricata non ci sono già lucciole e tema chiaro (script iniziale)"; exit 1 }
           if (-not (Select-String -Path scene-win.log -SimpleMatch -Pattern 'nel menu la versione 99.0.0 (Ok(()))' -Quiet)) { Write-Error "la voce dell'aggiornamento non è nel menu"; exit 1 }
+          # la notifica di Windows (toast) per la versione nuova
+          Get-Content scene-win.log | Select-String 'notifica'
+          if (-not (Select-String -Path scene-win.log -Pattern 'notifica: .* mostrata' -Quiet)) { Write-Error "la notifica della versione nuova non è partita"; exit 1 }
           if (Select-String -Path scene-win.log -Pattern 'controllo non riuscito' -Quiet) { Write-Warning "GitHub non ha risposto (rete o limite delle richieste)" }
           elseif (-not (Select-String -Path scene-win.log -SimpleMatch -Pattern 'voce tolta dal menu (Ok(()))' -Quiet)) { Write-Error "il controllo degli aggiornamenti non è finito (curl di Windows)"; exit 1 }
           Remove-Item -Recurse -Force $dir
@@ -477,6 +480,9 @@ jobs:
           # la stessa richiesta fatta a mano (per capire un errore di curl dell'app)
           /usr/bin/curl -sS -o /dev/null -w "curl a mano: HTTP %{http_code}, %{time_total} s\n" -A ascii-zoo-ci https://api.github.com/repos/ascii-things/ascii-zoo/releases/latest || echo "curl a mano: uscita $?"
           grep -qF "nel menu la versione 99.0.0 (Ok(()))" scene-macos.log || { echo "::error::la voce dell'aggiornamento non è nel menu"; exit 1; }
+          # la notifica di sistema per la versione nuova
+          grep "notifica" scene-macos.log || true
+          grep -q "notifica: .* mostrata" scene-macos.log || { echo "::error::la notifica della versione nuova non è partita"; exit 1; }
           if grep -q "controllo non riuscito" scene-macos.log; then echo "::warning::GitHub non ha risposto (rete o limite delle richieste)"
           else grep -qF "voce tolta dal menu (Ok(()))" scene-macos.log || { echo "::error::il controllo degli aggiornamenti non è finito"; exit 1; }; fi
           head -3 "$dir/scene/di-serie/koi.js"

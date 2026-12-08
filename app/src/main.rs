@@ -14,6 +14,7 @@ mod aggiornamenti;
 mod config;
 mod foto;
 mod foto_sfondo;
+mod notifica;
 mod nerd;
 mod pomodoro;
 mod riproduzione;

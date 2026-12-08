@@ -793,8 +793,12 @@ impl Core {
                 // diventa lo sfondo (di tutti gli schermi che non ne hanno uno loro); quella
                 // che cambia da sola prende solo il posto di quella di prima
                 if self.foto_arrivo != Arrivo::Automatica {
-                    self.cfg.animale = Self::posizione_foto();
+                    let p = Self::posizione_foto();
+                    self.cfg.animale = p;
+                    // anche sugli schermi che avevano uno sfondo loro: la foto scelta si vede ovunque
+                    self.cfg.animale_schermi.values_mut().for_each(|a| *a = p);
                     self.segna_animale();
+                    self.segna_sfondo_schermi();
                     self.cfg.save();
                 }
                 Some(self.js_foto())
@@ -980,6 +984,22 @@ impl Core {
     fn mostra_aggiornamento(&mut self) {
         let v = &self.cfg.versione_disponibile;
         let mostra = self.cfg.controlla_aggiornamenti && crate::aggiornamenti::piu_nuova(v);
+        // anche una notifica di sistema, una volta sola per ogni versione nuova
+        if mostra && self.cfg.versione_notificata != *v {
+            let v = v.clone();
+            crate::notifica::mostra(
+                "ASCII Zoo",
+                &if cfg!(target_os = "macos") {
+                    format!("È uscita la versione {v}: la scarichi dalla prima voce del menu dell'icona.")
+                } else {
+                    format!("È uscita la versione {v}: un clic qui per scaricarla (o la prima voce del menu dell'icona).")
+                },
+                crate::aggiornamenti::PAGINA,
+            );
+            self.cfg.versione_notificata = v;
+            self.cfg.save();
+        }
+        let v = &self.cfg.versione_disponibile;
         let m = &self.menus;
         if mostra {
             m.aggiornamento.set_text(format!("È uscita la versione {v}: scaricala…"));
