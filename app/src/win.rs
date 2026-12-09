@@ -412,9 +412,10 @@ impl App {
     fn tick(&mut self) {
         self.leggi_menu();
         self.leggi_impostazioni();
-        // "Rotazione > Spenta": la pagina ha detto quale animale mostra
+        // "Tieni questo sfondo" (o "Rotazione > Spenta"): la pagina ha detto quale animale mostra
         if self.core.risposta_animale() {
             self.push_schermi();
+            self.aggiorna_impostazioni(false); // la finestra: lo sfondo scelto, subito
         }
         // La tua foto: la pagina ha finito di prepararla
         if let Some(js) = self.core.foto_pronta(self.screens.first().map(|s| &s.webview)) {

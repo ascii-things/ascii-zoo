@@ -1520,9 +1520,10 @@ pub fn run() {
         Event::NewEvents(StartCause::ResumeTimeReached { .. }) => {
             giro = giro.wrapping_add(1);
             app.giro_wayland();
-            // "Rotazione > Spenta": la pagina ha detto quale animale mostra
+            // "Tieni questo sfondo" (o "Rotazione > Spenta"): la pagina ha detto quale animale mostra
             if app.core.risposta_animale() {
                 app.push_schermi();
+                app.aggiorna_impostazioni(false); // la finestra: lo sfondo scelto, subito
             }
             // La tua foto: la pagina ha finito di prepararla
             if let Some(js) = app.core.foto_pronta(app.screens.first().map(|s| &s.webview)) {

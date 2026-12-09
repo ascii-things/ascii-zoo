@@ -660,6 +660,12 @@ impl Core {
             return Esito::Niente;
         }
         zoo_log!("impostazioni: dalla finestra azione {azione}");
+        match azione {
+            "esci" => return Esito::Esci,
+            // "Tieni questo sfondo": resta quello di adesso, che sa solo la pagina (risposta_animale)
+            "ferma_rotazione" => return if self.gira_qualcosa() { Esito::FermaRotazione } else { Esito::Niente },
+            _ => {}
+        }
         let m = &self.menus;
         // le azioni con una voce del menu fanno quello che fa la voce
         let voce = match azione {

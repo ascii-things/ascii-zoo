@@ -322,6 +322,13 @@ textarea { width: 100%; min-height: 64px; resize: vertical; }
   // un valore di cfg, o di quello che dice `leggi`
   function leggiDa(leggi) { return typeof leggi === 'function' ? leggi(S) : S.cfg[leggi]; }
   function spegni(nodo, quando) { aggiorna.push(function () { nodo.classList.toggle('spento', !!quando(S)); }); nodo.classList.toggle('spento', !!quando(S)); return nodo; }
+  function nascondi(nodo, quando) { var f = function () { nodo.style.display = quando(S) ? 'none' : ''; }; aggiorna.push(f); f(); return nodo; }
+  // "Ambiente" accanto alla scelta dello sfondo, solo quando lo sfondo è Giorno e notte
+  function rigaAmbiente(nonGiorno) {
+    return nascondi(riga('Ambiente', 'Cosa c\'è sotto il cielo di Giorno e notte.',
+      tendina(S.scelte.ambienti, 'ambiente', function (v) { imposta('ambiente', v); })), nonGiorno);
+  }
+  function numeroGiorno() { for (var i = 0; i < S.sfondi.length; i++) if (S.sfondi[i].id === 'giorno') return i + 1; return -1; }
 
   function interruttore(chiave, leggi, cambia) {
     var input = el('input', { type: 'checkbox', role: 'switch' });
@@ -440,7 +447,10 @@ textarea { width: 100%; min-height: 64px; resize: vertical; }
     if (!schermo) {
       m.appendChild(carta('Cosa mostra', [
         riga('Sfondo', 'A rotazione cambia da solo; oppure uno fisso.', tendina(gruppiSfondi(true, false), 'animale', function (v) { imposta('animale', v); })),
+        rigaAmbiente(function (s) { return s.cfg.animale !== numeroGiorno(); }),
         spegni(riga('Cambia sfondo', 'Ogni quanto, a rotazione.', tendina(S.scelte.intervalli, 'rotazione_secondi', function (v) { imposta('rotazione_secondi', v); })),
+          function (s) { return s.cfg.animale !== 0; }),
+        nascondi(riga('Ferma la rotazione', 'Resta lo sfondo che c\'è adesso.', pulsante('Tieni questo sfondo', function () { azione('ferma_rotazione'); })),
           function (s) { return s.cfg.animale !== 0; })
       ]));
       m.appendChild(carta('In rotazione', [elencoRotazione(function (s) { return s.cfg.rotazione_escluse; }, function (l) { imposta('rotazione_escluse', l); })],
@@ -450,7 +460,8 @@ textarea { width: 100%; min-height: 64px; resize: vertical; }
       var mio = function (s) { var a = s.cfg.animale_schermi[id]; return a === undefined ? null : a; };
       var lista = function (s) { var l = s.cfg.rotazione_escluse_schermi[id]; return l === undefined ? null : l; };
       m.appendChild(carta('Cosa mostra questo schermo', [
-        riga('Sfondo', null, tendina(gruppiSfondi(true, true), mio, function (v) { imposta('schermo_sfondo', { schermo: id, animale: v }); }))
+        riga('Sfondo', null, tendina(gruppiSfondi(true, true), mio, function (v) { imposta('schermo_sfondo', { schermo: id, animale: v }); })),
+        rigaAmbiente(function (s) { return mio(s) !== numeroGiorno(); })
       ]));
       m.appendChild(carta('In rotazione su questo schermo', [
         riga('Come "Tutti gli schermi"', 'Spento: questo schermo ha la sua lista.', interruttore(null, function (s) { return lista(s) === null; }, function (on) {
@@ -459,7 +470,8 @@ textarea { width: 100%; min-height: 64px; resize: vertical; }
         elencoRotazione(function (s) { return lista(s) || s.cfg.rotazione_escluse; }, function (l) { imposta('schermo_rotazione', { schermo: id, escluse: l }); }, function (s) { return lista(s) === null; })
       ]));
     }
-    if (schermo) return; // la foto, i nomi e le scene valgono per tutti gli schermi
+    if (schermo) return; // il cielo, la foto, i nomi e le scene valgono per tutti gli schermi
+    m.appendChild(cartaCielo());
     // la tua foto
     var dove = el('small');
     var successiva = pulsante('Foto successiva', function () { azione('foto_successiva'); });
@@ -483,7 +495,6 @@ textarea { width: 100%; min-height: 64px; resize: vertical; }
       nomi.appendChild(el('label', {}, [el('span', { testo: s.nome }), input]));
     });
     m.appendChild(carta('Nomi degli animali', [nomi], 'Il nome compare sopra l\'animale più grande. Vuoto: nessun nome.'));
-    m.appendChild(cartaCielo());
     m.appendChild(carta('Scene tue', [
       riga('La cartella delle scene', 'File .js con paesaggi o animali tuoi; per vederne di nuovi si riapre ASCII Zoo.', pulsante('Apri la cartella…', function () { azione('apri_scene'); }))
     ]));
@@ -759,7 +770,8 @@ textarea { width: 100%; min-height: 64px; resize: vertical; }
     }
     m.appendChild(carta('Altro', [
       el('div', { classe: 'riga' }, [etichetta('Sfondo', null), el('div', { classe: 'pulsanti' }, [
-        pulsante('Salva una foto dello sfondo', function () { azione('salva_foto'); }), pulsante('Ricarica sfondo', function () { azione('ricarica'); })])])
+        pulsante('Salva una foto dello sfondo', function () { azione('salva_foto'); }), pulsante('Ricarica sfondo', function () { azione('ricarica'); })])]),
+      riga('Esci da ASCII Zoo', 'Si chiude l\'app e torna lo sfondo di prima.', pulsante('Esci', function () { azione('esci'); }))
     ]));
   }
 
