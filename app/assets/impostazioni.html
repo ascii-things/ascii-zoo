@@ -892,7 +892,7 @@ textarea { width: 100%; min-height: 64px; resize: vertical; }
       .concat([{ id: 'lucciole', nome: 'Lucciole', paesaggio: true, di_serie: false, nome_animale: null }]);
     var qs = location.search;
     return {
-      sistema: /sistema=linux/.test(qs) ? 'linux' : /sistema=macos/.test(qs) ? 'macos' : 'windows', versione: '0.15.0', tema: /tema=chiaro/.test(qs) ? 'chiaro' : 'scuro',
+      sistema: /sistema=linux/.test(qs) ? 'linux' : /sistema=macos/.test(qs) ? 'macos' : 'windows', versione: '0.16.0', tema: /tema=chiaro/.test(qs) ? 'chiaro' : 'scuro',
       versione_nuova: /nuova/.test(qs) ? '0.15.0' : null,
       schermi: /schermi=2/.test(qs) ? [{ id: 'DISPLAY1', nome: 'Schermo 1, principale (2560×1600)' }, { id: 'DISPLAY2', nome: 'Schermo 2 (1920×1080)' }] : [{ id: 'DISPLAY1', nome: 'Schermo 1, principale (2560×1600)' }],
       sfondi: sfondi,
