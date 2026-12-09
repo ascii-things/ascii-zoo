@@ -29,7 +29,7 @@ use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy, EventLoopWi
 use tao::platform::macos::{ActivationPolicy, EventLoopExtMacOS, WindowExtMacOS};
 use tao::window::{Window, WindowBuilder};
 use tray_icon::menu::MenuEvent;
-use tray_icon::{TrayIcon, TrayIconBuilder};
+use tray_icon::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 use wry::{PageLoadEvent, WebView, WebViewBuilder};
 
 use crate::config::autostart;
@@ -76,6 +76,8 @@ enum Evento {
     Clic(f64, f64, isize),
     /// il puntatore si è mosso (al massimo ogni 50 ms), come Clic
     Puntatore(f64, f64, isize),
+    /// clic sinistro sull'icona: la finestra delle impostazioni (il menu è col destro)
+    Icona,
 }
 
 /// lo sfondo di uno schermo (prima la WebView, poi la sua finestra: i campi si
@@ -691,6 +693,12 @@ pub fn run() {
     MenuEvent::set_event_handler(Some(move |e: MenuEvent| {
         let _ = menu_proxy.send_event(Evento::Menu(e.id.0));
     }));
+    let icona_proxy = proxy.clone();
+    TrayIconEvent::set_event_handler(Some(move |e: TrayIconEvent| {
+        if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = e {
+            let _ = icona_proxy.send_event(Evento::Icona);
+        }
+    }));
 
     // true: anche qui c'è "Usa come screensaver…"
     let (core, menu) = Core::new(true);
@@ -719,6 +727,7 @@ pub fn run() {
             if let Some(menu) = menu.take() {
                 app.tray = TrayIconBuilder::new()
                     .with_menu(Box::new(menu))
+                    .with_menu_on_left_click(false)
                     .with_tooltip("ASCII Zoo")
                     .with_icon(shared::tray_icon_image())
                     .build()
@@ -758,6 +767,10 @@ pub fn run() {
         Event::UserEvent(Evento::PaginaPronta) => app.push_settings(),
         Event::UserEvent(Evento::Clic(x, y, numero)) => app.clic(x, y, numero),
         Event::UserEvent(Evento::Puntatore(x, y, numero)) => app.puntatore(x, y, numero),
+        Event::UserEvent(Evento::Icona) => {
+            zoo_log!("icona: clic sinistro, la finestra delle impostazioni");
+            app.esito(Esito::Impostazioni, target, control_flow);
+        }
         Event::UserEvent(Evento::Menu(id)) => {
             let e = app.core.on_menu(&id);
             app.esito(e, target, control_flow);

@@ -553,5 +553,22 @@ if ($null -eq $c) { Esito $false "c'è la voce Impostazioni…" } else {
     }
 }
 
+# 12. clic sinistro sull'icona (come lo dice Windows a tray-icon: WM_LBUTTONDOWN e WM_LBUTTONUP
+#     sul suo messaggio): si apre la finestra delle impostazioni, davanti, e nessun menu
+[W]::PostMessage($tray, 6002, [IntPtr]::Zero, [IntPtr]0x201) | Out-Null # WM_LBUTTONDOWN
+[W]::PostMessage($tray, 6002, [IntPtr]::Zero, [IntPtr]0x202) | Out-Null # WM_LBUTTONUP
+$fin = [IntPtr]::Zero
+for ($t = 0; $t -lt 100 -and $fin -eq [IntPtr]::Zero; $t++) { Start-Sleep -Milliseconds 100; $fin = [W]::First('AsciiZooImpostazioni', $pid0) }
+Esito ($fin -ne [IntPtr]::Zero) "clic sinistro sull'icona: si apre la finestra delle impostazioni"
+Esito (@(Menus).Count -eq 0) "clic sinistro sull'icona: nessun menu"
+if ($fin -ne [IntPtr]::Zero) {
+    Start-Sleep -Seconds 4
+    Esito ([W]::GetForegroundWindow() -eq $fin) "clic sinistro: la finestra è in primo piano"
+    Foto '12-clic-sinistro'
+    [W]::PostMessage($fin, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null # WM_CLOSE
+    Start-Sleep -Seconds 3
+    Esito (-not [W]::IsWindow($fin)) "clic sinistro: chiusa, la finestra va via"
+}
+
 $script:contaRighe = $true
 Fine 0

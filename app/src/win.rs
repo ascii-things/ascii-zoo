@@ -22,7 +22,7 @@ use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering};
 
 use raw_window_handle::{HandleError, HasWindowHandle, RawWindowHandle, Win32WindowHandle, WindowHandle};
 use tray_icon::menu::MenuEvent;
-use tray_icon::{TrayIcon, TrayIconBuilder};
+use tray_icon::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 use windows::core::{w, BOOL};
 use windows::Win32::Foundation::{
     CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, HANDLE, HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, WAIT_ABANDONED,
@@ -65,6 +65,8 @@ static CTL: AtomicIsize = AtomicIsize::new(0);
 const WM_CLIC: u32 = WM_APP + 1;
 /// il puntatore si è mosso (x, y in pixel dello schermo), al massimo ogni MOSSE_MS
 const WM_PUNTATORE: u32 = WM_APP + 3;
+/// clic sinistro sull'icona: si apre la finestra delle impostazioni (il menu è col destro)
+const WM_ICONA: u32 = WM_APP + 5;
 /// cosa guarda l'hook del mouse (lo decidono le impostazioni, vedi sync_hook)
 static HOOK_CLIC: AtomicBool = AtomicBool::new(false);
 static HOOK_MOSSE: AtomicBool = AtomicBool::new(false);
@@ -681,6 +683,17 @@ unsafe extern "system" fn control_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPA
             });
             LRESULT(0)
         }
+        WM_ICONA => {
+            zoo_log!("icona: clic sinistro, la finestra delle impostazioni");
+            APP.with(|a| {
+                if let Ok(mut a) = a.try_borrow_mut() {
+                    if let Some(app) = a.as_mut() {
+                        app.esito(Esito::Impostazioni);
+                    }
+                }
+            });
+            LRESULT(0)
+        }
         WM_DISPLAYCHANGE => {
             REBUILD.store(true, Ordering::SeqCst);
             LRESULT(0)
@@ -840,8 +853,18 @@ pub fn run() {
             MessageBoxW(None, w!("Non riesco a trovare il desktop di Windows."), w!("ASCII Zoo"), MB_ICONERROR);
             return;
         }
+        // clic sinistro: la finestra delle impostazioni; destro: il menu
+        TrayIconEvent::set_event_handler(Some(|e: TrayIconEvent| {
+            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = e {
+                let ctl = CTL.load(Ordering::SeqCst);
+                if ctl != 0 {
+                    let _ = PostMessageW(Some(HWND(ctl as _)), WM_ICONA, WPARAM(0), LPARAM(0));
+                }
+            }
+        }));
         let tray = TrayIconBuilder::new()
             .with_menu(Box::new(menu.clone()))
+            .with_menu_on_left_click(false)
             .with_tooltip("ASCII Zoo")
             .with_icon(shared::tray_icon_image())
             .build()
