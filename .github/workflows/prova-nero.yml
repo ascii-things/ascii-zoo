@@ -1,0 +1,30 @@
+# Temporanea: cerca il lampo nero dello sfondo su Windows con la 0.14.0 pubblicata.
+name: Prova nero
+
+on:
+  push:
+    branches: [prova-nero]
+
+permissions:
+  contents: read
+
+jobs:
+  nero:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: La 0.14.0 pubblicata
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download v0.14.0 -p ascii-zoo.exe -D bin
+      - name: Prova
+        # Windows PowerShell 5.1: System.Drawing del .NET Framework per Add-Type
+        shell: powershell
+        timeout-minutes: 12
+        run: ./.github/prova-nero/prova-nero.ps1 -Exe bin/ascii-zoo.exe -Out prova-nero
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: prova-nero
+          path: prova-nero
