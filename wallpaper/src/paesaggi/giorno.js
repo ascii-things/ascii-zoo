@@ -388,7 +388,9 @@
       // la luna, quando il sole è basso: dalla parte opposta del cielo, con la sua fase
       var L = s.luna, oraLuna = (S.ora - L.eta / 29.530588 * 24 + 48) % 24;
       var altLuna = S.altDi(oraLuna);
-      if (a < 4 && altLuna > 0) {
+      // Quasi nuova (meno del 3% illuminata) non si vede, come nel cielo vero; la parte in ombra
+      // solo al buio: con il cielo chiaro era un disco scuro accanto al sole
+      if (a < 4 && altLuna > 0 && L.luce > 0.03) {
         // (stessa declinazione del sole, semplificando: sta sopra l'orizzonte tra alba e tramonto)
         var pl = this.dove(w, s, oraLuna, altLuna), rl = 2.2;
         // la parte illuminata: crescente da destra, calante da sinistra (emisfero nord)
@@ -398,7 +400,8 @@
             var mx = (x + 0.5 - pl[0]) / 2 / rl, my = (y + 0.5 - pl[1]) / rl;
             if (mx * mx + my * my > 1) continue;
             var bordo = Math.sqrt(Math.max(0, 1 - my * my)), dentro = crescente ? mx > k2 * bordo : mx < -k2 * bordo;
-            put(x, y, dentro ? 0.85 : 0.12, C + (dentro ? 9 : 15), A * (dentro ? 1 : 0.5), true);
+            if (!dentro && notte < 0.05) continue;
+            put(x, y, dentro ? 0.85 : 0.12, C + (dentro ? 9 : 15), A * (dentro ? 1 : 0.5 * notte), true);
           }
         }
       }
