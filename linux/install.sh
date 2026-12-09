@@ -93,11 +93,11 @@ main() {
   install -Dm644 "$SVG" "$ICONA"
   mkdir -p "$(dirname "$MENU")" "$(dirname "$AUTOSTART")"
   { voce "$BIN"; printf 'Categories=Utility;\nStartupNotify=false\n'; } > "$MENU"
-  # lo stesso file che scrive il programma con "Apri al login" (si toglie dallo stesso menu)
+  # lo stesso file che scrive il programma con "Apri al login" (si toglie dalla stessa voce)
   { voce "$BIN"; printf 'X-GNOME-Autostart-enabled=true\n'; } > "$AUTOSTART"
   if command -v update-desktop-database >/dev/null; then update-desktop-database "$DATA/applications" 2>/dev/null || true; fi
   if command -v gtk-update-icon-cache >/dev/null; then gtk-update-icon-cache -q -t "$DATA/icons/hicolor" 2>/dev/null || true; fi
-  say "Installato in $BIN (parte da solo all'accesso; si toglie dal menu: 'Apri al login')"
+  say "Installato in $BIN (parte da solo all'accesso; si toglie in Impostazioni…, Sistema: 'Apri al login')"
 
   # 4. clic sul desktop su GNOME
   installa_estensione "$GNOME" "$DATA"

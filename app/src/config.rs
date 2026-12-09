@@ -422,7 +422,7 @@ pub mod autostart {
             r#"<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
-    <Description>ASCII Zoo: lo sfondo animato, appena si entra in Windows (si toglie dal menu dell'icona, "Avvia con Windows")</Description>
+    <Description>ASCII Zoo: lo sfondo animato, appena si entra in Windows (si toglie dalla finestra Impostazioni di ASCII Zoo, "Avvia con Windows")</Description>
   </RegistrationInfo>
   <Triggers>
     <LogonTrigger>

@@ -1,4 +1,4 @@
-//! macOS: "Prova adesso" del sottomenu Screensaver. L'app lancia sé stessa come
+//! macOS: "Prova adesso" dello screensaver (finestra delle impostazioni, Sistema). L'app lancia sé stessa come
 //! `ascii-zoo --salvaschermo [--scena id]`, un processo a parte come `/s` su Windows e
 //! sogno_linux.rs su Linux. Qui si carica il modulo `ASCII Zoo.saver` che sta dentro l'app
 //! (lo stesso che macOS fa girare come salvaschermo, con la stessa scena: la legge da

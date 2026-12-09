@@ -9,7 +9,7 @@ impl Core {
         format!("window.zooSetting && zooSetting('foto', {url})")
     }
 
-    /// La posizione di "La tua foto" nel menu "Sfondo" (come `animale`: 1.., 0 = rotazione)
+    /// La posizione di "La tua foto" tra gli sfondi (come `animale`: 1.., 0 = rotazione)
     pub(super) fn posizione_foto() -> u32 {
         specie().iter().position(|s| s.id == crate::foto_sfondo::ID).map_or(0, |i| i as u32 + 1)
     }
@@ -139,7 +139,7 @@ impl Core {
         match salvata {
             Ok(url) => {
                 self.foto = Some(url);
-                // scelta dal menu (una foto o una cartella): si vede subito, "La tua foto"
+                // scelta dalla finestra (una foto o una cartella): si vede subito, "La tua foto"
                 // diventa lo sfondo (di tutti gli schermi che non ne hanno uno loro); quella
                 // che cambia da sola prende solo il posto di quella di prima
                 if self.foto_arrivo != Arrivo::Automatica {

@@ -11,7 +11,7 @@ pub(super) fn maiuscola(s: &str) -> String {
 impl Core {
     pub fn new() -> (Self, Menu) {
         let mut cfg = Config::load();
-        // posizioni nel menu "Animale": un file di scena tolto dalla cartella può lasciarle
+        // posizioni tra gli sfondi: un file di scena tolto dalla cartella può lasciarle
         // fuori lista, e allora si torna alla rotazione (solo in memoria finché non cambia altro)
         let voci = specie().len() as u32;
         if cfg.animale > voci {

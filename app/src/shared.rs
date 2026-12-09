@@ -116,7 +116,7 @@ pub const TUTTI: &str = "*";
 /// Da dove viene la foto che la pagina sta preparando
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Arrivo {
-    /// scelta dal menu ("Scegli la foto…"): diventa lo sfondo, e un errore si dice
+    /// scelta dalla finestra ("Scegli la foto…"): diventa lo sfondo, e un errore si dice
     Scelta,
     /// dalla cartella appena scelta, o "Foto successiva": diventa lo sfondo; un file che non va si salta
     DallaCartella,

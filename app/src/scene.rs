@@ -33,7 +33,7 @@ pub struct Scena {
     pub nome: String,
     /// ha l'id di uno sfondo di serie e ne prende il posto (non è una voce in più)
     pub sostituisce: bool,
-    /// va nel sottomenu "Paesaggi": una scena senza animali (`scena({...})`), non un
+    /// è un paesaggio: una scena senza animali (`scena({...})`), non un
     /// animale (`SPECIES.push`). Per un file che sostituisce, la categoria resta quella di serie.
     pub paesaggio: bool,
     codice: String,
@@ -197,7 +197,7 @@ fn di_serie() -> Vec<(&'static str, String)> {
                  // {nome} di ASCII Zoo. La cartella di-serie viene riscritta a ogni avvio: per\n\
                  // cambiare questo sfondo copia il file nella cartella scene. Con lo stesso nome\n\
                  // ({id}.js) prende il posto di quello di serie; con un nome nuovo (cambia anche\n\
-                 // la prima riga) è uno sfondo in più nel menu. Come funziona: README, \"Your own scenes\".\n\n{}\n",
+                 // la prima riga) è uno sfondo in più. Come funziona: README, \"Your own scenes\".\n\n{}\n",
                 pezzi.join("\n\n")
             );
             (id, codice)
@@ -226,7 +226,8 @@ pub fn apri_cartella() {
     scrivi_di_serie();
     let leggimi = dir.join("LEGGIMI.txt");
     let testo = "Scene di ASCII Zoo\r\n\r\n\
-                 Ogni file .js in questa cartella è uno sfondo in più nel menu \"Sfondo\".\r\n\
+                 Ogni file .js in questa cartella è uno sfondo in più (Impostazioni…, Sfondo,\r\n\
+                 tra le Scene tue).\r\n\
                  Per vederne uno nuovo esci da ASCII Zoo e riaprilo.\r\n\r\n\
                  In di-serie ci sono gli animali e i paesaggi di ASCII Zoo come file (quella\r\n\
                  cartella viene riscritta a ogni avvio). Copiane uno qui per cambiarlo: con lo\r\n\

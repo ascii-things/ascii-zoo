@@ -41,11 +41,11 @@ pub const PAESAGGI: [(&str, &str); 10] = [
 pub struct Sfondo {
     pub id: &'static str,
     pub nome: &'static str,
-    /// true = nel sottomenu "Paesaggi", false = in "Animali"
+    /// true = tra i "Paesaggi", false = tra gli "Animali"
     pub paesaggio: bool,
 }
 
-/// tutto quello che c'è nel menu "Sfondo", nello stesso ordine in cui la pagina lo mette in
+/// tutti gli sfondi, nello stesso ordine in cui la pagina li mette in
 /// SPECIES (la posizione è quella che va in `animale` nelle impostazioni): gli animali di
 /// serie, i paesaggi di serie e poi le scene dell'utente (cartella `scene`)
 pub fn specie() -> &'static [Sfondo] {
