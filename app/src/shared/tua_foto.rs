@@ -38,35 +38,12 @@ impl Core {
         }
     }
 
-    /// la cartella delle foto (None = una foto sola), nelle impostazioni e nel menu
+    /// la cartella delle foto (None = una foto sola), nelle impostazioni
     pub(super) fn usa_cartella(&mut self, c: Option<crate::foto_sfondo::Cartella>) {
         self.cfg.foto_cartella = c.as_ref().map(|c| c.dir.to_string_lossy().into_owned()).unwrap_or_default();
         self.foto_cartella = c;
         self.foto_cambio = std::time::Instant::now() + self.ogni_foto();
         self.cfg.save();
-        self.segna_foto();
-    }
-
-    /// le voci di "La tua foto" che servono solo con una cartella
-    pub(super) fn segna_foto(&self) {
-        let m = &self.menus;
-        let c = self.foto_cartella.as_ref();
-        let dove = match c {
-            Some(c) => format!("Dalla cartella {}", c.dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()),
-            None => "Una foto sola".to_string(),
-        };
-        if m.foto_dove.text() != dove {
-            m.foto_dove.set_text(dove);
-        }
-        if m.foto_successiva.is_enabled() != c.is_some() {
-            m.foto_successiva.set_enabled(c.is_some());
-        }
-        for (item, (minuti, _)) in m.foto_ogni.iter().zip(FOTO_MINUTI.iter()) {
-            if item.is_enabled() != c.is_some() {
-                item.set_enabled(c.is_some());
-            }
-            spunta(item, *minuti == self.cfg.foto_minuti);
-        }
     }
 
     /// ogni quanto cambia la foto della cartella (ASCII_ZOO_FOTO_OGNI_SECONDI per le prove)
@@ -170,8 +147,6 @@ impl Core {
                     self.cfg.animale = p;
                     // anche sugli schermi che avevano uno sfondo loro: la foto scelta si vede ovunque
                     self.cfg.animale_schermi.values_mut().for_each(|a| *a = p);
-                    self.segna_animale();
-                    self.segna_sfondo_schermi();
                     self.cfg.save();
                 }
                 Some(self.js_foto())

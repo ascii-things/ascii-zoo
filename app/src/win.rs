@@ -404,7 +404,7 @@ impl App {
         }
     }
 
-    /// applica le voci del menu scelte (dal timer, o subito se il menu resta aperto)
+    /// applica le voci del menu scelte (Impostazioni…, Esci, la versione nuova)
     fn leggi_menu(&mut self) {
         while let Ok(ev) = MenuEvent::receiver().try_recv() {
             self.on_menu(&ev.id.0);
@@ -845,7 +845,7 @@ pub fn run() {
 
         // prima le impostazioni e gli schermi, poi gli sfondi: ognuno parte già con le sue
         let mons = monitors();
-        let (mut core, menu) = Core::new(true);
+        let (mut core, menu) = Core::new();
         core.set_schermi(mons.iter().map(|m| m.1.clone()).collect());
         zoo_log!("avvio: impostazioni e menu pronti a {} ms dall'avvio", shared::ms_dall_avvio());
         let screens = make_screens(hinst, &mons, &core);

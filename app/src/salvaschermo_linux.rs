@@ -8,8 +8,8 @@
 //!   sola) al primo input. Non basta che la finestra dello screensaver veda mouse e tasti:
 //!   se GNOME non le dà il focus, i tasti vanno all'app di prima. Su altri desktop (KDE…)
 //!   si chiede org.freedesktop.ScreenSaver.GetSessionIdleTime ogni 2 secondi (ogni mezzo
-//!   secondo mentre lo screensaver gira). Senza nessuno dei due le voci dei minuti restano
-//!   grigie; "Prova adesso" funziona lo stesso.
+//!   secondo mentre lo screensaver gira). Senza nessuno dei due i minuti non servono (la
+//!   finestra delle impostazioni lo dice); "Prova adesso" funziona lo stesso.
 //! - Non parte se qualcuno ha chiesto di non andare in inattività (un video che va:
 //!   org.gnome.SessionManager.IsInhibited, su KDE org.freedesktop.PowerManagement.Inhibit),
 //!   con lo schermo bloccato o se su uno schermo c'è un'app a schermo intero (la `Sonda` di
@@ -25,12 +25,11 @@ use std::time::{Duration, Instant};
 
 use gtk::prelude::*;
 use gtk::{gio, glib};
-use tray_icon::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 
 use crate::config::Config;
 use crate::shared::zoo_log;
 
-/// le attese nel menu, in minuti (0 = spento). Lo screensaver si vede solo se parte prima
+/// le attese tra cui scegliere, in minuti (0 = spento). Lo screensaver si vede solo se parte prima
 /// che GNOME spenga lo schermo (di serie dopo 5 minuti): per questo ci sono anche 1, 2 e 3.
 const MINUTI: [u32; 8] = [0, 1, 2, 3, 5, 10, 15, 30];
 
@@ -71,13 +70,10 @@ struct Sessione {
 }
 
 pub struct Salvaschermo {
-    sub: Submenu,
-    minuti: Vec<(u32, CheckMenuItem)>,
-    /// quando GNOME spegne lo schermo (Impostazioni > Energia), solo su GNOME
-    nota: MenuItem,
-    nota_testo: String,
-    scene: Vec<(String, CheckMenuItem)>,
-    prova: MenuItem,
+    /// le attese tra cui scegliere (MINUTI, più quella della config se è scritta a mano)
+    minuti: Vec<u32>,
+    /// le scene: (id, nome), "rotazione" = tutte a turno
+    scene: Vec<(String, String)>,
     fonte: Fonte,
     id_inattivo: Option<u32>,
     id_attivo: Option<u32>,
@@ -169,50 +165,20 @@ fn etichetta_minuti(n: u32) -> String {
 impl Salvaschermo {
     /// `avvisa` porta i segnali del bus al ciclo dell'app
     pub fn new(bus: Option<&gio::DBusConnection>, avvisa: Arc<dyn Fn(Segnale) + Send + Sync>, cfg: &Config) -> Self {
-        let sub = Submenu::new(crate::shared::voce("Screensaver"), true);
-        let scelta = cfg.salvaschermo_minuti;
-        let minuti: Vec<(u32, CheckMenuItem)> =
-            MINUTI.iter().map(|&n| (n, CheckMenuItem::new(etichetta_minuti(n), true, n == scelta, None))).collect();
-        // un valore scritto a mano nella config, che il menu non ha
-        let mut minuti = minuti;
-        if !MINUTI.contains(&scelta) {
-            minuti.push((scelta, CheckMenuItem::new(etichetta_minuti(scelta), true, true, None)));
+        // un valore scritto a mano nella config si può tenere
+        let mut minuti = MINUTI.to_vec();
+        if !minuti.contains(&cfg.salvaschermo_minuti) {
+            minuti.push(cfg.salvaschermo_minuti);
         }
-        for (_, v) in &minuti {
-            let _ = sub.append(v);
-        }
-        let nota = MenuItem::new("", false, None);
-        let _ = sub.append(&PredefinedMenuItem::separator());
-        let _ = sub.append(&MenuItem::new("Scena:", false, None));
-        let scena = if ascii_dreams::scene().iter().any(|s| s.0 == cfg.salvaschermo_scena) {
-            cfg.salvaschermo_scena.as_str()
-        } else {
-            "rotazione"
-        };
-        let scene: Vec<(String, CheckMenuItem)> = std::iter::once(("rotazione".to_string(), "Tutte, una dopo l'altra".to_string()))
+        let scene = std::iter::once(("rotazione".to_string(), "Tutte, una dopo l'altra".to_string()))
             .chain(ascii_dreams::scene().iter().map(|(id, nome)| {
                 let nome = crate::shared::nome_salvaschermo(id).unwrap_or(nome);
                 (id.to_string(), nome.to_string())
             }))
-            .map(|(id, nome)| {
-                let v = CheckMenuItem::new(&nome, true, id == scena, None);
-                (id, v)
-            })
             .collect();
-        for (_, v) in &scene {
-            let _ = sub.append(v);
-        }
-        let _ = sub.append(&PredefinedMenuItem::separator());
-        let prova = MenuItem::new("Prova adesso", true, None);
-        let _ = sub.append(&prova);
-
         let mut s = Salvaschermo {
-            sub,
             minuti,
-            nota,
-            nota_testo: String::new(),
             scene,
-            prova,
             fonte: Fonte::Nessuna,
             id_inattivo: None,
             id_attivo: None,
@@ -225,7 +191,6 @@ impl Salvaschermo {
             giro: 0,
         };
         let Some(bus) = bus else {
-            s.aggiorna_menu();
             return s;
         };
         // KDE e altri: GetSessionIdleTime risponde? (con mutter si passa a lui appena c'è)
@@ -273,14 +238,7 @@ impl Salvaschermo {
             move |_, _, _| a(Segnale::MutterPresente(true)),
             move |_, _| b(Segnale::MutterPresente(false)),
         );
-        s.aggiorna_menu();
         s
-    }
-
-    /// mette il sottomenu nel menu dell'icona, dopo la voce con l'id `dopo`
-    pub fn inserisci(&self, menu: &Menu, dopo: &str) {
-        let pos = menu.items().iter().position(|v| v.id().0 == dopo).map_or(menu.items().len(), |p| p + 1);
-        let _ = menu.insert(&self.sub, pos);
     }
 
     /// lo screensaver sta girando
@@ -288,95 +246,68 @@ impl Salvaschermo {
         self.figlio.is_some()
     }
 
-    /// le voci dei minuti si possono scegliere solo se si sa quando il PC è inattivo
-    fn aggiorna_menu(&mut self) {
-        let attive = self.fonte != Fonte::Nessuna;
-        for (_, v) in &self.minuti {
-            v.set_enabled(attive);
-        }
-        let testo = match self.fonte {
-            Fonte::Nessuna => "(qui non so quando il PC è inattivo)".to_string(),
+    /// Una nota per la finestra: se non si sa quando il PC è inattivo (i minuti non servono),
+    /// o quando GNOME spegne lo schermo (lo screensaver si vede solo se parte prima)
+    fn nota(&self) -> String {
+        match self.fonte {
+            Fonte::Nessuna => "Qui non so quando il PC è inattivo: parte solo con Prova adesso.".to_string(),
             Fonte::Sessione => String::new(),
             // come fa GNOME: lo schermo si spegne dopo idle-delay secondi senza input
             Fonte::Mutter => match self.gnome.as_ref().map(|g| g.uint("idle-delay")) {
-                Some(0) => "GNOME non spegne mai lo schermo".into(),
-                Some(s) if s % 60 == 0 => format!("GNOME spegne lo schermo dopo {} min", s / 60),
-                Some(s) => format!("GNOME spegne lo schermo dopo {s} s"),
+                Some(0) => "GNOME non spegne mai lo schermo.".into(),
+                Some(s) if s % 60 == 0 => format!("GNOME spegne lo schermo dopo {} min.", s / 60),
+                Some(s) => format!("GNOME spegne lo schermo dopo {s} s."),
                 None => String::new(),
             },
-        };
-        if testo != self.nota_testo {
-            // la nota sta subito dopo i minuti; vuota, non c'è
-            if self.nota_testo.is_empty() {
-                let _ = self.sub.insert(&self.nota, self.minuti.len());
-            }
-            if testo.is_empty() {
-                let _ = self.sub.remove(&self.nota);
-            } else {
-                self.nota.set_text(&testo);
-            }
-            self.nota_testo = testo;
         }
     }
 
-    /// per la finestra delle impostazioni: le scelte del sottomenu ([valore, nome]); quelle
-    /// fatte sono nella config (salvaschermo_minuti, salvaschermo_scena)
+    /// per la finestra delle impostazioni: le scelte ([valore, nome]) e la nota; quelle fatte
+    /// sono nella config (salvaschermo_minuti, salvaschermo_scena)
     pub fn stato(&self) -> serde_json::Value {
         serde_json::json!({
-            "minuti": self.minuti.iter().map(|(n, v)| serde_json::json!([n, v.text()])).collect::<Vec<_>>(),
-            "scene": self.scene.iter().map(|(id, v)| serde_json::json!([id, v.text()])).collect::<Vec<_>>(),
+            "minuti": self.minuti.iter().map(|n| serde_json::json!([n, etichetta_minuti(*n)])).collect::<Vec<_>>(),
+            "scene": self.scene.iter().map(|(id, nome)| serde_json::json!([id, nome])).collect::<Vec<_>>(),
+            "nota": self.nota(),
         })
     }
 
-    /// La voce di questo sottomenu che fa quello che chiede un messaggio della finestra delle
-    /// impostazioni (`{"chiave": "salvaschermo_minuti", "valore": 5}`, `"salvaschermo_scena"`,
-    /// `{"azione": "prova_salvaschermo"}`): si passa a `on_menu` come un clic
-    pub fn voce_per(&self, messaggio: &str) -> Option<String> {
-        let v: serde_json::Value = serde_json::from_str(messaggio).ok()?;
-        let voce = match (v["chiave"].as_str(), v["azione"].as_str()) {
-            (Some("salvaschermo_minuti"), _) => self.minuti.iter().find(|(n, _)| Some(u64::from(*n)) == v["valore"].as_u64())?.1.id(),
-            (Some("salvaschermo_scena"), _) => self.scene.iter().find(|(id, _)| Some(id.as_str()) == v["valore"].as_str())?.1.id(),
-            (_, Some("prova_salvaschermo")) => self.prova.id(),
-            _ => return None,
-        };
-        Some(voce.0.clone())
-    }
-
-    /// una voce del menu: true se era di questo sottomenu
-    pub fn on_menu(&mut self, id: &str, cfg: &mut Config, bus: Option<&gio::DBusConnection>) -> bool {
-        if let Some(i) = self.minuti.iter().position(|(_, v)| v.id().0 == id) {
-            let n = self.minuti[i].0;
-            for (k, (_, v)) in self.minuti.iter().enumerate() {
-                v.set_checked(k == i);
-            }
-            cfg.salvaschermo_minuti = n;
-            cfg.save();
-            zoo_log!("screensaver: {}", etichetta_minuti(n).to_lowercase());
-            if let (Some(g), true) = (self.gnome.as_ref(), n > 0) {
-                let spegne = g.uint("idle-delay");
-                if spegne > 0 && n * 60 >= spegne {
-                    zoo_log!("screensaver: GNOME spegne lo schermo prima ({spegne} s): non si vedrà");
+    /// Un messaggio della finestra delle impostazioni per lo screensaver
+    /// (`{"chiave": "salvaschermo_minuti", "valore": 5}`, `"salvaschermo_scena"`,
+    /// `{"azione": "prova_salvaschermo"}`): true se era suo (anche con un valore che non va)
+    pub fn dalla_finestra(&mut self, messaggio: &str, cfg: &mut Config, bus: Option<&gio::DBusConnection>) -> bool {
+        let Ok(v) = serde_json::from_str::<serde_json::Value>(messaggio) else { return false };
+        match (v["chiave"].as_str(), v["azione"].as_str()) {
+            (Some("salvaschermo_minuti"), _) => {
+                let Some(n) = v["valore"].as_u64().and_then(|n| u32::try_from(n).ok()).filter(|n| self.minuti.contains(n)) else {
+                    return true;
+                };
+                cfg.salvaschermo_minuti = n;
+                cfg.save();
+                zoo_log!("screensaver: {}", etichetta_minuti(n).to_lowercase());
+                if let (Some(g), true) = (self.gnome.as_ref(), n > 0) {
+                    let spegne = g.uint("idle-delay");
+                    if spegne > 0 && n * 60 >= spegne {
+                        zoo_log!("screensaver: GNOME spegne lo schermo prima ({spegne} s): non si vedrà");
+                    }
+                }
+                if let Some(bus) = bus {
+                    self.osserva(cfg, bus);
                 }
             }
-            if let Some(bus) = bus {
-                self.osserva(cfg, bus);
+            (Some("salvaschermo_scena"), _) => {
+                if let Some((id, _)) = self.scene.iter().find(|(id, _)| Some(id.as_str()) == v["valore"].as_str()) {
+                    cfg.salvaschermo_scena = id.clone();
+                    cfg.save();
+                }
             }
-            return true;
-        }
-        if let Some(i) = self.scene.iter().position(|(_, v)| v.id().0 == id) {
-            for (k, (_, v)) in self.scene.iter().enumerate() {
-                v.set_checked(k == i);
+            (_, Some("prova_salvaschermo")) => {
+                self.ferma(bus, "prova");
+                self.avvia(cfg);
             }
-            cfg.salvaschermo_scena = self.scene[i].0.clone();
-            cfg.save();
-            return true;
+            _ => return false,
         }
-        if id == self.prova.id().0 {
-            self.ferma(bus, "prova");
-            self.avvia(cfg);
-            return true;
-        }
-        false
+        true
     }
 
     /// (ri)mette l'osservatore di mutter per l'inattività, con i minuti scelti
@@ -451,7 +382,6 @@ impl Salvaschermo {
                 if self.figlio.is_some() {
                     self.osserva_attivita(bus);
                 }
-                self.aggiorna_menu();
             }
             Segnale::Bloccato(true) => {
                 self.inattivo = false;
@@ -471,7 +401,7 @@ impl Salvaschermo {
         if let Some(f) = self.figlio.as_mut() {
             match f.processo.try_wait() {
                 Ok(None) => {
-                    // l'input che ha fatto partire la prova (clic sul menu) non deve chiuderlo
+                    // l'input che ha fatto partire la prova (il clic su "Prova adesso") non deve chiuderlo
                     if f.da.elapsed() > Duration::from_secs(1) {
                         self.osserva_attivita(bus);
                     }
@@ -496,7 +426,6 @@ impl Salvaschermo {
         }
         if ogni_2s {
             self.prova_a_partire(cfg, bus, bloccato, coperto);
-            self.aggiorna_menu();
         }
     }
 
@@ -516,7 +445,7 @@ impl Salvaschermo {
         }
         s.ultimo = Some((v, ora));
         let secondi = s.per_secondo.map(|p| v as f64 / p);
-        // nel primo secondo della prova il valore è ancora quello del clic sul menu
+        // nel primo secondo della prova il valore è ancora quello del clic su "Prova adesso"
         let giovane = self.figlio.as_ref().is_some_and(|f| f.da.elapsed() < Duration::from_secs(1));
         if attivita && !giovane {
             self.aspetta_input = false;

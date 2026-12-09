@@ -9,8 +9,7 @@ pub(super) fn maiuscola(s: &str) -> String {
 }
 
 impl Core {
-    /// `solo_windows`: se mostrare la voce dello screensaver (Windows e macOS)
-    pub fn new(solo_windows: bool) -> (Self, Menu) {
+    pub fn new() -> (Self, Menu) {
         let mut cfg = Config::load();
         // posizioni nel menu "Animale": un file di scena tolto dalla cartella può lasciarle
         // fuori lista, e allora si torna alla rotazione (solo in memoria finché non cambia altro)
@@ -19,7 +18,7 @@ impl Core {
             cfg.animale = 0;
         }
         cfg.animale_schermi.retain(|_, a| *a <= voci);
-        let (menu, menus) = build_menu(&cfg, solo_windows);
+        let (menu, menus) = build_menu();
         let pomodoro = Pomodoro::new(durate(&cfg));
         let mut core = Self {
             cfg,
@@ -29,7 +28,7 @@ impl Core {
             nerd: Nerd::default(),
             musica: Riproduzione::default(),
             pomodoro,
-            pomodoro_titolo: String::new(),
+            avvio: autostart::enabled(),
             animale_mostrato: Default::default(),
             menu: menu.clone(),
             controllo: Default::default(),
@@ -50,7 +49,6 @@ impl Core {
             core.foto_cartella = crate::foto_sfondo::Cartella::apri(std::path::Path::new(&core.cfg.foto_cartella));
             core.foto_cambio = std::time::Instant::now() + core.ogni_foto();
         }
-        core.segna_foto();
         core.orologio_al_salvaschermo();
         core.mostra_aggiornamento();
         core.tema_pagina = core.tema_ora();
@@ -251,7 +249,6 @@ impl Core {
         if self.pomodoro.controlla(adesso_ms()) {
             js.push(self.js_pomodoro());
         }
-        self.aggiorna_menu_pomodoro();
         js.extend(self.controlla_sveglia());
         if let Some(v) = self.controllo.giro(self.cfg.controlla_aggiornamenti, self.cfg.aggiornamenti_ultimo) {
             // (la versione finta delle prove non resta nelle impostazioni)
@@ -303,36 +300,18 @@ impl Core {
         format!("window.zooSetting && zooSetting('pomodoro', {})", self.pomodoro.json())
     }
 
-    /// Testi delle voci del pomodoro, aggiornati al minuto: "Pomodoro: lavoro, 23 min" nel
-    /// titolo del sottomenu, "Lavoro: ancora 23 min" nella prima voce (su Linux il titolo di
-    /// un sottomenu non si può cambiare: muda mette l'etichetta dentro un contenitore GTK) e
-    /// Avvia, Pausa o Riprendi nella seconda.
-    pub(super) fn aggiorna_menu_pomodoro(&mut self) {
+    /// Il pomodoro per la finestra delle impostazioni: "Lavoro: ancora 23 min" (o "Fermo"),
+    /// il pulsante (Avvia, Pausa o Riprendi) e se è in corso (Salta e Ferma servono solo allora)
+    pub(super) fn testi_pomodoro(&self) -> (String, &'static str, bool) {
         let p = &self.pomodoro;
         let minuti = p.rimasto(adesso_ms()).map(|ms| ms.div_ceil(60_000));
         let fase = p.fase.nome();
-        let (titolo, stato, voce) = match (p.stato, minuti) {
-            (Stato::InCorso { .. }, Some(m)) => {
-                (format!("Pomodoro: {fase}, {m} min"), format!("{}: ancora {m} min", maiuscola(fase)), "Pausa")
-            }
-            (Stato::InPausa { .. }, Some(m)) => (
-                format!("Pomodoro: {fase} in pausa, {m} min"),
-                format!("{} in pausa: mancano {m} min", maiuscola(fase)),
-                "Riprendi",
-            ),
-            _ => ("Pomodoro".to_string(), "Fermo".to_string(), "Avvia"),
+        let (stato, pulsante) = match (p.stato, minuti) {
+            (Stato::InCorso { .. }, Some(m)) => (format!("{}: ancora {m} min", maiuscola(fase)), "Pausa"),
+            (Stato::InPausa { .. }, Some(m)) => (format!("{} in pausa: mancano {m} min", maiuscola(fase)), "Riprendi"),
+            _ => ("Fermo".to_string(), "Avvia"),
         };
-        if titolo == self.pomodoro_titolo {
-            return;
-        }
-        let m = &self.menus;
-        m.pomodoro_sub.set_text(self::voce(&titolo));
-        m.pomodoro_stato.set_text(&stato);
-        m.pomodoro_avvia.set_text(voce);
-        let attivo = p.stato != Stato::Fermo;
-        m.pomodoro_salta.set_enabled(attivo);
-        m.pomodoro_ferma.set_enabled(attivo);
-        self.pomodoro_titolo = titolo;
+        (stato, pulsante, p.stato != Stato::Fermo)
     }
 
     /// Le impostazioni di uno schermo come script che la WebView esegue prima della pagina
@@ -385,38 +364,8 @@ impl Core {
         v
     }
 
-    /// Gli schermi collegati, il principale per primo. Rifà le voci del menu che
-    /// dipendono dagli schermi (solo se sono cambiati).
+    /// Gli schermi collegati, il principale per primo
     pub fn set_schermi(&mut self, schermi: Vec<Schermo>) {
-        if schermi == self.schermi {
-            return;
-        }
-        let m = &mut self.menus;
-        for (id, item) in m.widget_schermi.drain(..) {
-            if id == PRINCIPALE || id == TUTTI {
-                m.widget_schermi_fissi.push((id, item));
-            } else {
-                let _ = m.widget_sub.remove(&item);
-            }
-        }
-        m.widget_schermi.append(&mut m.widget_schermi_fissi);
-        for (n, s) in schermi.iter().enumerate() {
-            let item = CheckMenuItem::new(nome_schermo(n, s), true, false, None);
-            let _ = m.widget_sub.append(&item);
-            m.widget_schermi.push((s.id.clone(), item));
-        }
-        riempi_sfondo(m, &self.cfg, &schermi);
-        riempi_orologio(m, &self.cfg, &schermi);
         self.schermi = schermi;
-        self.segna_widget_schermo();
-    }
-
-    /// mette la spunta sulla voce giusta di "Widget > Schermo"
-    pub(super) fn segna_widget_schermo(&self) {
-        let scelta = &self.cfg.widget_schermo;
-        let esiste = self.schermi.iter().any(|s| &s.id == scelta) || scelta == TUTTI;
-        for (id, item) in &self.menus.widget_schermi {
-            spunta(item, if esiste { id == scelta } else { id == PRINCIPALE });
-        }
     }
 }

@@ -757,7 +757,7 @@ textarea { width: 100%; min-height: 64px; resize: vertical; }
     var ss = S.salvaschermo;
     if (ss && S.sistema === 'linux') {
       m.appendChild(carta('Screensaver', [
-        riga('Parte dopo', 'Quando non usi il PC.', tendina(ss.minuti, 'salvaschermo_minuti', function (v) { imposta('salvaschermo_minuti', v); })),
+        riga('Parte dopo', ss.nota || 'Quando non usi il PC.', tendina(ss.minuti, 'salvaschermo_minuti', function (v) { imposta('salvaschermo_minuti', v); })),
         riga('Scena', null, tendina(ss.scene, 'salvaschermo_scena', function (v) { imposta('salvaschermo_scena', v); })),
         riga('Provalo', null, pulsante('Prova adesso', function () { azione('prova_salvaschermo'); }))
       ]));

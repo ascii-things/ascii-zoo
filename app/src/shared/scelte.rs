@@ -64,9 +64,6 @@ pub(super) const FUSI: &[(&str, &str)] = &[
     ("Pacific/Auckland", "Auckland"),
 ];
 
-/// la prima voce di "Fuso orario" (un gruppo che "Tutti gli schermi" non ha)
-pub(super) const COME_IL_PC: &str = "Come il PC";
-
 /// i gruppi dell'orologio di uno schermo: (chiave in Config::orologio_schermi, nome del
 /// sottomenu, scelte (valore, nome nel menu)); in mezzo quelli di OROLOGIO
 pub(super) fn gruppi_orologio() -> Vec<(&'static str, &'static str, &'static [(&'static str, &'static str)])> {

@@ -700,8 +700,7 @@ pub fn run() {
         }
     }));
 
-    // true: anche qui c'è "Usa come screensaver…"
-    let (core, menu) = Core::new(true);
+    let (core, menu) = Core::new();
     let mut menu = Some(menu);
     let mut app = App {
         core,

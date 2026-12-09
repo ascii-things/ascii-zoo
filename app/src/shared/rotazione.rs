@@ -42,19 +42,6 @@ impl Core {
         ]
     }
 
-    /// le spunte di "Animale" e "Rotazione" secondo la configurazione: con un animale fisso
-    /// la rotazione è "Spenta", se no è spuntato il suo intervallo
-    pub(super) fn segna_animale(&self) {
-        let m = &self.menus;
-        for (k, item) in m.animali.iter().enumerate() {
-            spunta(item, k as u32 == self.cfg.animale);
-        }
-        spunta(&m.rot_spenta, self.cfg.animale != 0);
-        for (item, (secondi, _)) in m.rot_tempi.iter().zip(INTERVALLI.iter()) {
-            spunta(item, self.cfg.animale == 0 && *secondi == self.cfg.rotazione_secondi);
-        }
-    }
-
     /// "Rotazione > Spenta": c'è qualcosa che gira? Tutti gli schermi ("A rotazione") o, con
     /// due o più schermi, uno con "A rotazione" suo
     pub(super) fn gira_qualcosa(&self) -> bool {
@@ -131,19 +118,7 @@ impl Core {
         for (id, i) in &fermo.arrivate {
             zoo_log!("rotazione spenta: {id} resta su {}", specie().get(*i as usize - 1).map(|s| s.id).unwrap_or("?"));
         }
-        self.segna_animale();
-        self.segna_sfondo_schermi();
         self.cfg.save();
         true
-    }
-
-    /// le spunte di "Sfondo" > ogni schermo secondo la configurazione
-    pub(super) fn segna_sfondo_schermi(&self) {
-        for ss in &self.menus.sfondo_schermi {
-            let attuale = self.cfg.animale_schermi.get(&ss.id).map(|a| *a as usize + 1).unwrap_or(0);
-            for (j, v) in ss.voci.iter().enumerate() {
-                spunta(v, j == attuale);
-            }
-        }
     }
 }

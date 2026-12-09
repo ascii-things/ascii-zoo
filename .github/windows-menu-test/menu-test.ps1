@@ -1,17 +1,15 @@
 # Prova del menu dell'icona su Windows (CI, windows-latest), con il programma vero.
 #
-# Avvia ascii-zoo.exe con una configurazione pulita, apre il menu come dopo un clic destro
-# sull'icona e lo usa con clic e tasti veri (SendInput). Controlla che:
-# - un clic su una spunta (Neve durante le feste, Tema > Chiaro) lasci il menu aperto, nello
-#   stesso sottomenu, con la spunta cambiata e l'impostazione salvata in config.json;
-# - Invio su una spunta faccia lo stesso;
-# - Esc, un clic fuori e le voci definitive (Ricarica sfondo) chiudano il menu;
-# - una voce con "…" (il nome della koi) chiuda il menu e apra la finestrella, e che dopo
-#   il nome il menu si riapra e resti aperto;
-# - il menu disegnato da ASCII Zoo (menu_disegno_win.rs) dia ancora i nomi delle voci, e
-#   come si vede anche con Windows in modalità scura (foto 7 e 8);
-# - "Impostazioni…" chiuda il menu e apra la finestra delle impostazioni in primo piano
-#   (foto 9), che chiusa va via lasciando l'app aperta.
+# Dalla 0.16 il menu (clic destro) ha solo "Impostazioni…" ed "Esci": tutto il resto è nella
+# finestra delle impostazioni, che si apre anche con il clic sinistro sull'icona. Avvia
+# ascii-zoo.exe con una configurazione pulita e controlla che:
+# - il menu si apra e abbia solo quelle due voci (foto 1), e che Esc lo chiuda;
+# - "Impostazioni…" chiuda il menu e apra la finestra in primo piano (foto 3), che chiusa va
+#   via lasciando l'app aperta;
+# - il clic sinistro sull'icona apra la finestra, davanti, senza menu (foto 4);
+# - il menu disegnato da ASCII Zoo (menu_disegno_win.rs) si veda anche con Windows in modalità
+#   scura (foto 5);
+# - "Esci" chiuda l'app.
 # Le foto dello schermo e il log del programma finiscono in $Out (artifact della run).
 # Se il runner non ha un desktop dove il menu si apre, lo dice con un avviso ed esce con 0.
 
@@ -232,11 +230,10 @@ function Fine([int]$codice) {
     Write-Host "--- log del programma ---"
     $righe | ForEach-Object { Write-Host $_ }
     if ($script:contaRighe) {
-        $aperto = @($righe | Where-Object { $_ -match 'resta aperto' }).Count
         if ($righe.Count -eq 0) { Avviso "log del programma vuoto: stderr non arriva al file" }
         else {
-            Esito ($aperto -ge 5) "il log del programma ha $aperto righe 'il menu resta aperto'"
             Esito (@($righe | Where-Object { $_ -match 'menu: disegnato da ASCII Zoo s' }).Count -ge 1) "il menu è disegnato da ASCII Zoo"
+            Esito (@($righe | Where-Object { $_ -match 'icona: clic sinistro' }).Count -ge 1) "il log ha il clic sinistro sull'icona"
         }
     }
     Write-Host "--- fine: $falliti controlli falliti, $avvisi avvisi ---"
@@ -284,7 +281,7 @@ function ApriMenu {
 }
 function PrimoPiano { [W]::ForegroundPid() -eq $pid0 }
 
-# 1. il menu si apre
+# 1. il menu si apre (clic destro) e ha solo Impostazioni… ed Esci
 if (-not (ApriMenu)) {
     Avviso "il menu non si apre su questo runner (primo piano: $([W]::WindowInfo([W]::GetForegroundWindow()))): niente prova del menu"
     Fine 0
@@ -293,244 +290,16 @@ $root = [W]::HMenu((Menus)[0])
 Write-Host "menu aperto (via: $via), primo piano: $([W]::WindowInfo([W]::GetForegroundWindow()))"
 Write-Host ([W]::Describe($root))
 Foto '1-menu-aperto'
+$voci = @()
+for ($i = 0; $i -lt [W]::GetMenuItemCount($root); $i++) { $t = [W]::Text($root, $i); if ($t) { $voci += $t } }
+Esito ($voci.Count -eq 2 -and $voci[0].StartsWith('Impostazioni') -and $voci[1] -eq 'Esci') "il menu ha solo Impostazioni… ed Esci (ha: $($voci -join ', '))"
 
-# 2. due clic di fila su una spunta del primo livello
-$pos = [W]::Find($root, 'Neve durante le feste')
-$c = [W]::Center($root, $pos)
-if ($null -eq $c) { Avviso "non trovo il rettangolo di 'Neve durante le feste' (pos $pos)"; Fine 1 }
-$prima = [W]::Checked($root, $pos)
-$n = [W]::Click($c[0], $c[1])
-if ($n -ne 3) { Avviso "SendInput ha accettato $n eventi su 3: il runner non riceve clic simulati"; Fine 0 }
-Start-Sleep -Milliseconds 800
-Esito ((Menus).Count -ge 1) "clic su 'Neve durante le feste': il menu resta aperto"
-Esito ([W]::Checked($root, $pos) -ne $prima) "la spunta di 'Neve durante le feste' cambia ($prima -> $([W]::Checked($root, $pos)))"
-Esito ((Cfg).neve_feste -eq (-not $prima)) "config.json: neve_feste = $((Cfg).neve_feste)"
-[W]::Click($c[0], $c[1]) | Out-Null
-Start-Sleep -Milliseconds 800
-Esito ((Menus).Count -ge 1) "secondo clic su 'Neve durante le feste': il menu resta aperto"
-Esito ([W]::Checked($root, $pos) -eq $prima) "la spunta torna com'era ($prima)"
-Esito ((Cfg).neve_feste -eq $prima) "config.json: neve_feste = $((Cfg).neve_feste)"
+# 2. Esc chiude il menu
+[W]::Key(0x1B) | Out-Null
+Esito (AspettaChiuso) "Esc: il menu si chiude"
 
-# 3. un sottomenu: Tema > Chiaro resta nel sottomenu
-$tp = [W]::Find($root, 'Tema')
-$c = [W]::Center($root, $tp)
-[W]::Move($c[0], $c[1]) | Out-Null
-if (-not (AspettaMenu 2)) { [W]::Click($c[0], $c[1]) | Out-Null; AspettaMenu 2 | Out-Null }
-$sub = [W]::GetSubMenu($root, $tp)
-Write-Host ([W]::Describe($sub))
-$pChiaro = [W]::Find($sub, 'Chiaro'); $pScuro = [W]::Find($sub, 'Scuro'); $pSistema = [W]::Find($sub, 'Come il sistema')
-$c = [W]::Center($sub, $pChiaro)
-if ($null -eq $c) { Esito $false "il sottomenu Tema si apre"; Fine 1 }
-# un pezzo di desktop lontano dal menu (in alto a destra): scuro prima, chiaro dopo
-$zona = @(($sw - 300), 40, 260, 200)
-$lumaPrima = [W]::Luma($zona[0], $zona[1], $zona[2], $zona[3])
-[W]::Click($c[0], $c[1]) | Out-Null
-Start-Sleep -Milliseconds 2000
-$lumaDopo = [W]::Luma($zona[0], $zona[1], $zona[2], $zona[3])
-Write-Host ("luminosità del desktop accanto al menu: prima {0:N0}, dopo Chiaro {1:N0} (0-255)" -f $lumaPrima, $lumaDopo)
-if ($lumaPrima -ge 0 -and $lumaPrima -lt 80) {
-    Esito ($lumaDopo -gt $lumaPrima + 80) "lo sfondo diventa chiaro mentre il menu è ancora aperto"
-} else {
-    Avviso "il desktop accanto al menu non sembra lo sfondo scuro (luminosità $lumaPrima): niente controllo del colore, guarda le foto"
-}
-Esito ((Menus).Count -ge 2) "Tema > Chiaro: menu e sottomenu restano aperti ($((Menus).Count) finestre)"
-Esito ([W]::Checked($sub, $pChiaro) -and -not [W]::Checked($sub, $pScuro)) "spunta su Chiaro, tolta da Scuro"
-Esito ((Cfg).tema -eq 'chiaro') "config.json: tema = $((Cfg).tema)"
-Foto '2-tema-chiaro-menu-aperto'
-
-# 4. tastiera: freccia giù e Invio su "Come il sistema"
-if (PrimoPiano) {
-    [W]::Key(0x28) | Out-Null; Start-Sleep -Milliseconds 300
-    [W]::Key(0x0D) | Out-Null; Start-Sleep -Milliseconds 800
-    Esito ((Menus).Count -ge 2) "Invio su 'Come il sistema': il menu resta aperto"
-    Esito ([W]::Checked($sub, $pSistema) -and -not [W]::Checked($sub, $pChiaro)) "spunta su 'Come il sistema'"
-    Esito ((Cfg).tema -eq 'sistema') "config.json: tema = $((Cfg).tema)"
-} else {
-    Avviso "il menu non è in primo piano ($([W]::WindowInfo([W]::GetForegroundWindow()))): niente prova della tastiera"
-}
-$c = [W]::Center($sub, $pScuro)
-[W]::Click($c[0], $c[1]) | Out-Null
-Start-Sleep -Milliseconds 800
-Esito ((Cfg).tema -eq 'scuro') "di nuovo Scuro: config.json: tema = $((Cfg).tema)"
-
-# 5. Esc chiude prima il sottomenu, poi il menu
-if (PrimoPiano) {
-    [W]::Key(0x1B) | Out-Null; Start-Sleep -Milliseconds 400
-    Esito ((Menus).Count -eq 1) "Esc: si chiude il sottomenu ($((Menus).Count) finestre)"
-    [W]::Key(0x1B) | Out-Null
-    Esito (AspettaChiuso) "Esc: si chiude il menu"
-} else {
-    Avviso "menu non in primo piano: niente prova di Esc"
-}
-if ((Menus).Count -gt 0) { [W]::Click($sw - 40, 40) | Out-Null; AspettaChiuso | Out-Null }
-
-# 6. riaperto, il menu resta aperto (non sparisce subito); un clic fuori lo chiude
-Esito (ApriMenu) "il menu si riapre (via: $via)"
-Start-Sleep -Milliseconds 1500
-Esito ((Menus).Count -ge 1) "dopo 1,5 secondi il menu riaperto c'è ancora"
-Write-Host "primo piano prima del clic fuori: $([W]::WindowInfo([W]::GetForegroundWindow()))"
-[W]::Click($sw - 40, 40) | Out-Null
-Esito (AspettaChiuso) "clic fuori dal menu: il menu si chiude"
-
-# 7. una voce definitiva chiude il menu come prima
-Esito (ApriMenu) "il menu si riapre (via: $via)"
-$root = [W]::HMenu((Menus)[0])
-$c = [W]::Center($root, [W]::Find($root, 'Ricarica sfondo'))
-[W]::Click($c[0], $c[1]) | Out-Null
-Esito (AspettaChiuso) "'Ricarica sfondo' chiude il menu"
-Start-Sleep -Seconds 3
-
-# 8. il nome della koi: il menu si chiude, si apre la finestrella; dopo, il menu si riapre e resta
-Esito (ApriMenu) "il menu si riapre (via: $via)"
-$root = [W]::HMenu((Menus)[0])
-$np = [W]::Find($root, 'Nomi degli animali')
-$c = [W]::Center($root, $np)
-[W]::Move($c[0], $c[1]) | Out-Null
-if (-not (AspettaMenu 2)) { [W]::Click($c[0], $c[1]) | Out-Null; AspettaMenu 2 | Out-Null }
-$nomi = [W]::GetSubMenu($root, $np)
-$c = [W]::Center($nomi, [W]::Find($nomi, 'Koi:'))
-if ($null -eq $c) { Esito $false "il sottomenu dei nomi si apre"; Fine 1 }
-[W]::Click($c[0], $c[1]) | Out-Null
-Esito (AspettaChiuso) "'Koi: …' chiude il menu"
-$dlg = [IntPtr]::Zero
-for ($t = 0; $t -lt 30 -and $dlg -eq [IntPtr]::Zero; $t++) { Start-Sleep -Milliseconds 100; $dlg = [W]::First('AsciiZooNome', $pid0) }
-Esito ($dlg -ne [IntPtr]::Zero) "si apre la finestrella del nome"
-if ($dlg -ne [IntPtr]::Zero) {
-    Foto '3-nome-della-koi'
-    Write-Host "primo piano con la finestrella: $([W]::WindowInfo([W]::GetForegroundWindow()))"
-    $edit = [W]::Child($dlg, 'Edit')
-    Write-Host "campo del nome: $([W]::WindowInfo($edit))"
-    [W]::SendText($edit, 0x000C, [IntPtr]::Zero, 'PROVA') | Out-Null # WM_SETTEXT
-    [W]::Key(0x0D) | Out-Null
-    Start-Sleep -Milliseconds 1000
-    if ([W]::IsWindow($dlg)) {
-        Avviso "Invio non è arrivato alla finestrella (primo piano: $([W]::WindowInfo([W]::GetForegroundWindow()))): premo OK con WM_COMMAND"
-        [W]::PostMessage($dlg, 0x0111, [IntPtr]1, [IntPtr]::Zero) | Out-Null
-        Start-Sleep -Milliseconds 1000
-    }
-    Start-Sleep -Milliseconds 500
-    Esito ((Cfg).nomi.koi -eq 'PROVA') "config.json: nome della koi = $((Cfg).nomi.koi)"
-
-    # subito dopo il nome: il menu si riapre, resta aperto e una spunta lo lascia aperto
-    Esito (ApriMenu) "dopo il nome il menu si riapre (via: $via)"
-    Start-Sleep -Milliseconds 1500
-    Esito ((Menus).Count -ge 1) "dopo 1,5 secondi c'è ancora"
-    $root = [W]::HMenu((Menus)[0])
-    $pos = [W]::Find($root, 'Neve durante le feste')
-    $prima = [W]::Checked($root, $pos)
-    $c = [W]::Center($root, $pos)
-    [W]::Click($c[0], $c[1]) | Out-Null
-    Start-Sleep -Milliseconds 800
-    Esito ((Menus).Count -ge 1) "dopo il nome, clic su 'Neve durante le feste': il menu resta aperto"
-    Esito ((Cfg).neve_feste -eq (-not $prima)) "config.json: neve_feste = $((Cfg).neve_feste)"
-    Foto '4-dopo-il-nome-menu-aperto'
-    [W]::Click($sw - 40, 40) | Out-Null
-    Esito (AspettaChiuso) "clic fuori: il menu si chiude"
-}
-
-# 9. due livelli di sottomenu: Sfondo > Paesaggi > Stelle lascia aperti i tre menu, e Stelle
-#    (dopo gli 11 animali: posizione 12) va in config.json; poi di nuovo "A rotazione"
-Esito (ApriMenu) "il menu si riapre (via: $via)"
-$root = [W]::HMenu((Menus)[0])
-$sp = [W]::Find($root, 'Sfondo')
-$c = [W]::Center($root, $sp)
-if ($null -eq $c) { Esito $false "c'è la voce Sfondo"; Fine 1 }
-[W]::Move($c[0], $c[1]) | Out-Null
-if (-not (AspettaMenu 2)) { [W]::Click($c[0], $c[1]) | Out-Null; AspettaMenu 2 | Out-Null }
-$sfondo = [W]::GetSubMenu($root, $sp)
-Write-Host ([W]::Describe($sfondo))
-$pp = [W]::Find($sfondo, 'Paesaggi')
-$c = [W]::Center($sfondo, $pp)
-if ($null -eq $c) { Esito $false "il sottomenu Sfondo si apre"; Fine 1 }
-[W]::Move($c[0], $c[1]) | Out-Null
-if (-not (AspettaMenu 3)) { [W]::Click($c[0], $c[1]) | Out-Null; AspettaMenu 3 | Out-Null }
-$pae = [W]::GetSubMenu($sfondo, $pp)
-Write-Host ([W]::Describe($pae))
-$ps = [W]::Find($pae, 'Stelle')
-$c = [W]::Center($pae, $ps)
-if ($null -eq $c) { Esito $false "il sottomenu Sfondo > Paesaggi si apre"; Fine 1 }
-[W]::Click($c[0], $c[1]) | Out-Null
-Start-Sleep -Milliseconds 1000
-Esito ((Menus).Count -ge 3) "Sfondo > Paesaggi > Stelle: i tre menu restano aperti ($((Menus).Count) finestre)"
-Esito ([W]::Checked($pae, $ps)) "spunta su Stelle"
-Esito ((Cfg).animale -eq 15) "config.json: animale = $((Cfg).animale) (Stelle = 15: dopo i 14 animali)"
-Foto '5-sfondo-paesaggi-stelle'
-$c = [W]::Center($sfondo, [W]::Find($sfondo, 'A rotazione'))
-if ($null -ne $c) {
-    [W]::Click($c[0], $c[1]) | Out-Null
-    Start-Sleep -Milliseconds 800
-    Esito ((Cfg).animale -eq 0) "Sfondo > A rotazione: config.json: animale = $((Cfg).animale)"
-}
-[W]::Click($sw - 40, 40) | Out-Null
-Esito (AspettaChiuso) "clic fuori: il menu si chiude"
-
-# 10. l'aspetto dell'orologio: Orologio > Stile delle cifre > Pixel va in config.json, poi di
-#     nuovo Sette segmenti
-Esito (ApriMenu) "il menu si riapre (via: $via)"
-$root = [W]::HMenu((Menus)[0])
-$op = [W]::Find($root, 'Orologio')
-$c = [W]::Center($root, $op)
-if ($null -eq $c) { Esito $false "c'è la voce Orologio"; Fine 1 }
-[W]::Move($c[0], $c[1]) | Out-Null
-if (-not (AspettaMenu 2)) { [W]::Click($c[0], $c[1]) | Out-Null; AspettaMenu 2 | Out-Null }
-$orologio = [W]::GetSubMenu($root, $op)
-Write-Host ([W]::Describe($orologio))
-$sp = [W]::Find($orologio, 'Stile delle cifre')
-$c = [W]::Center($orologio, $sp)
-if ($null -eq $c) { Esito $false "il sottomenu Orologio si apre"; Fine 1 }
-[W]::Move($c[0], $c[1]) | Out-Null
-if (-not (AspettaMenu 3)) { [W]::Click($c[0], $c[1]) | Out-Null; AspettaMenu 3 | Out-Null }
-$stili = [W]::GetSubMenu($orologio, $sp)
-Write-Host ([W]::Describe($stili))
-$px = [W]::Find($stili, 'Pixel')
-$c = [W]::Center($stili, $px)
-if ($null -eq $c) { Esito $false "il sottomenu Orologio > Stile delle cifre si apre"; Fine 1 }
-[W]::Click($c[0], $c[1]) | Out-Null
-Start-Sleep -Milliseconds 1000
-Esito ([W]::Checked($stili, $px)) "spunta su Pixel"
-Esito ((Cfg).orologio_stile -eq 'pixel') "config.json: orologio_stile = $((Cfg).orologio_stile)"
-Foto '6-orologio-pixel'
-$c = [W]::Center($stili, [W]::Find($stili, 'Sette segmenti'))
-if ($null -ne $c) {
-    [W]::Click($c[0], $c[1]) | Out-Null
-    Start-Sleep -Milliseconds 800
-    Esito ((Cfg).orologio_stile -eq 'segmenti') "Sette segmenti: config.json: orologio_stile = $((Cfg).orologio_stile)"
-}
-[W]::Click($sw - 40, 40) | Out-Null
-Esito (AspettaChiuso) "clic fuori: il menu si chiude"
-
-# 11. il menu disegnato da ASCII Zoo con Windows in modalità scura (le app scure): il menu
-#     principale e Widget, con i titoletti colorati ("Posizione:", "Schermo:")
-$tema = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
-try {
-    New-Item -Path $tema -Force | Out-Null
-    Set-ItemProperty -Path $tema -Name AppsUseLightTheme -Value 0 -Type DWord
-} catch { Avviso "modalità scura: $_" }
-Esito (ApriMenu) "il menu si riapre in modalità scura (via: $via)"
-$root = [W]::HMenu((Menus)[0])
-$wp = [W]::Find($root, 'Widget')
-$c = [W]::Center($root, $wp)
-if ($null -ne $c) {
-    [W]::Move($c[0], $c[1]) | Out-Null
-    if (-not (AspettaMenu 2)) { [W]::Click($c[0], $c[1]) | Out-Null; AspettaMenu 2 | Out-Null }
-    Start-Sleep -Milliseconds 400
-    Foto '7-scuro-widget'
-} else { Esito $false "c'è la voce Widget" }
-[W]::Key(0x1B) | Out-Null # Esc: chiude Widget
-Start-Sleep -Milliseconds 300
-$op = [W]::Find($root, 'Orologio')
-$c = [W]::Center($root, $op)
-if ($null -ne $c) {
-    [W]::Move($c[0], $c[1]) | Out-Null
-    if (-not (AspettaMenu 2)) { [W]::Click($c[0], $c[1]) | Out-Null; AspettaMenu 2 | Out-Null }
-    Start-Sleep -Milliseconds 400
-    Foto '8-scuro-orologio'
-}
-[W]::Click($sw - 40, 40) | Out-Null
-Esito (AspettaChiuso) "clic fuori: il menu si chiude"
-
-# 10. "Impostazioni…": il menu si chiude e si apre la finestra delle impostazioni, davanti;
-#     chiusa (WM_CLOSE, come la X) va via e l'app resta
+# 3. "Impostazioni…": il menu si chiude e si apre la finestra delle impostazioni, davanti;
+#    chiusa (WM_CLOSE, come la X) va via e l'app resta
 Esito (ApriMenu) "il menu si riapre (via: $via)"
 $root = [W]::HMenu((Menus)[0])
 $c = [W]::Center($root, [W]::Find($root, 'Impostazioni'))
@@ -544,7 +313,7 @@ if ($null -eq $c) { Esito $false "c'è la voce Impostazioni…" } else {
         Start-Sleep -Seconds 4
         Write-Host "primo piano con la finestra: $([W]::WindowInfo([W]::GetForegroundWindow()))"
         Esito ([W]::GetForegroundWindow() -eq $fin) "la finestra delle impostazioni è in primo piano"
-        Foto '9-finestra-impostazioni'
+        Foto '3-finestra-impostazioni'
         [W]::PostMessage($fin, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null # WM_CLOSE
         # la pagina manda quello che ha in sospeso, poi la finestra va via (al massimo 1,5 s)
         Start-Sleep -Seconds 3
@@ -553,21 +322,41 @@ if ($null -eq $c) { Esito $false "c'è la voce Impostazioni…" } else {
     }
 }
 
-# 12. clic sinistro sull'icona (come lo dice Windows a tray-icon: WM_LBUTTONDOWN e WM_LBUTTONUP
-#     sul suo messaggio): si apre la finestra delle impostazioni, davanti, e nessun menu
+# 4. clic sinistro sull'icona (come lo dice Windows a tray-icon: WM_LBUTTONDOWN e WM_LBUTTONUP
+#    sul suo messaggio): si apre la finestra delle impostazioni, davanti, e nessun menu
 [W]::PostMessage($tray, 6002, [IntPtr]::Zero, [IntPtr]0x201) | Out-Null # WM_LBUTTONDOWN
 [W]::PostMessage($tray, 6002, [IntPtr]::Zero, [IntPtr]0x202) | Out-Null # WM_LBUTTONUP
 $fin = [IntPtr]::Zero
 for ($t = 0; $t -lt 100 -and $fin -eq [IntPtr]::Zero; $t++) { Start-Sleep -Milliseconds 100; $fin = [W]::First('AsciiZooImpostazioni', $pid0) }
 Esito ($fin -ne [IntPtr]::Zero) "clic sinistro sull'icona: si apre la finestra delle impostazioni"
-Esito (@(Menus).Count -eq 0) "clic sinistro sull'icona: nessun menu"
+Esito ((Menus).Count -eq 0) "clic sinistro sull'icona: nessun menu"
 if ($fin -ne [IntPtr]::Zero) {
     Start-Sleep -Seconds 4
     Esito ([W]::GetForegroundWindow() -eq $fin) "clic sinistro: la finestra è in primo piano"
-    Foto '12-clic-sinistro'
+    Foto '4-clic-sinistro'
     [W]::PostMessage($fin, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null # WM_CLOSE
     Start-Sleep -Seconds 3
     Esito (-not [W]::IsWindow($fin)) "clic sinistro: chiusa, la finestra va via"
+}
+
+# 5. il menu disegnato da ASCII Zoo con Windows in modalità scura (le app scure)
+$tema = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
+try {
+    New-Item -Path $tema -Force | Out-Null
+    Set-ItemProperty -Path $tema -Name AppsUseLightTheme -Value 0 -Type DWord
+} catch { Avviso "modalità scura: $_" }
+Esito (ApriMenu) "il menu si riapre in modalità scura (via: $via)"
+Start-Sleep -Milliseconds 400
+Foto '5-menu-scuro'
+
+# 6. "Esci": l'app si chiude
+$root = [W]::HMenu((Menus)[0])
+$c = [W]::Center($root, [W]::Find($root, 'Esci'))
+if ($null -eq $c) { Esito $false "c'è la voce Esci" } else {
+    [W]::Click($c[0], $c[1]) | Out-Null
+    $uscita = $false
+    for ($t = 0; $t -lt 50 -and -not $uscita; $t++) { Start-Sleep -Milliseconds 100; $uscita = $app.HasExited }
+    Esito $uscita "'Esci' chiude l'app"
 }
 
 $script:contaRighe = $true

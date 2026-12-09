@@ -1,8 +1,8 @@
 //! Le impostazioni cambiate per valore, e la finestra "Impostazioni…".
 //!
-//! `imposta(chiave, valore)` è la strada di ogni cambio, dal menu e dalla finestra: controlla
-//! il valore, lo mette nella config e la salva, rimette le spunte del menu come dice la config
-//! (`segna_menu`) e dice cosa mandare alle pagine degli sfondi (Esito).
+//! `imposta(chiave, valore)` è la strada di ogni cambio: controlla il valore, lo mette nella
+//! config e la salva, e dice cosa mandare alle pagine degli sfondi (Esito). Dalla 0.16 le
+//! impostazioni sono solo nella finestra (il menu dell'icona ha Impostazioni… ed Esci).
 //!
 //! La finestra è una pagina (assets/impostazioni.html) in una WebView: riceve tutto lo stato
 //! (`stato_impostazioni`) e per ogni cambio manda un messaggio JSON (`dalla_finestra`):
@@ -68,29 +68,6 @@ pub fn js_stato_impostazioni(stato: &str) -> String {
     format!("window.zooImpostazioni && zooImpostazioni({stato})")
 }
 
-/// le impostazioni con un sì/no: (chiave, voce del menu)
-fn spunte(m: &Menus) -> [(&'static str, &CheckMenuItem); 17] {
-    [
-        ("statistiche", &m.statistiche),
-        ("musica", &m.musica),
-        ("widget_sfondo_pieno", &m.sfondo_pieno),
-        ("pomodoro_lunga", &m.pomodoro_lunga),
-        ("clic", &m.clic),
-        ("puntatore", &m.puntatore),
-        ("orologio", &m.orologio),
-        ("orologio_data", &m.orologio_data),
-        ("sveglia_ogni", &m.sveglia_ogni),
-        ("neve", &m.neve),
-        ("koi", &m.koi),
-        ("pausa_batteria", &m.batteria),
-        ("pausa_schermo_intero", &m.schermo),
-        ("pausa_coperto", &m.coperto),
-        ("avvio", &m.avvio),
-        ("aggiornamenti", &m.aggiornamenti),
-        ("notifica", &m.notifica),
-    ]
-}
-
 /// "07:30" o "" (spenta) → Some(Some(minuti)) / Some(None); None se non è un'ora
 fn ora_sveglia(s: &str) -> Option<Option<u32>> {
     if s.trim().is_empty() {
@@ -107,6 +84,14 @@ fn schermo_di(schermi: &[Schermo], v: &Value) -> Option<String> {
 
 fn lista_di_id(v: &Value) -> Option<Vec<String>> {
     v.as_array()?.iter().map(|x| x.as_str().map(str::to_string)).collect()
+}
+
+/// Windows e macOS: le scene dello screensaver, (id, nome), "rotazione" = tutte a turno
+#[cfg(any(windows, target_os = "macos"))]
+fn scene_salvaschermo() -> Vec<(&'static str, &'static str)> {
+    std::iter::once(("rotazione", "Tutte, una dopo l'altra"))
+        .chain(ascii_dreams::scene().iter().map(|&(id, nome)| (id, nome_salvaschermo(id).unwrap_or(nome))))
+        .collect()
 }
 
 /// [(valore, nome)] → [[valore, nome]] per la pagina
@@ -140,90 +125,12 @@ impl Core {
         Some(format!("window.zooSetting && zooSetting('oraFinta', {})", json!(ora)))
     }
 
-    /// Il valore di una voce del menu con una spunta o una scelta: (chiave, valore) per
-    /// `imposta`. Le voci con una spunta sono già cambiate quando arriva il clic.
-    pub(super) fn da_voce(&self, id: &str) -> Option<(&'static str, Value)> {
-        let m = &self.menus;
-        if let Some((k, item)) = spunte(m).into_iter().find(|(_, item)| item.id().0 == id) {
-            return Some((k, json!(item.is_checked())));
-        }
-        let scelta = |voci: &[CheckMenuItem]| voci.iter().position(|x| x.id().0 == id);
-        if let Some(i) = scelta(&m.temi) {
-            return Some(("tema", json!(TEMI[i].0)));
-        }
-        if let Some(i) = scelta(&m.fotogrammi) {
-            return Some(("fotogrammi", json!(FOTOGRAMMI[i].0)));
-        }
-        if let Some(i) = scelta(&m.dimensioni) {
-            return Some(("widget_dimensione", json!(DIMENSIONI[i].0)));
-        }
-        if let Some(i) = scelta(&m.cornici) {
-            return Some(("widget_cornice", json!(CORNICI[i].0)));
-        }
-        if let Some(i) = scelta(&m.angoli) {
-            return Some(("widget_angolo", json!(ANGOLI[i].0)));
-        }
-        if let Some(i) = scelta(&m.pomodoro_durate) {
-            return Some(("pomodoro_durate", json!(POMODORI[i].0)));
-        }
-        if let Some(i) = scelta(&m.rot_tempi) {
-            return Some(("rotazione_secondi", json!(INTERVALLI[i].0)));
-        }
-        if let Some(i) = scelta(&m.foto_ogni) {
-            return Some(("foto_minuti", json!(FOTO_MINUTI[i].0)));
-        }
-        if let Some(i) = m.widget_schermi.iter().position(|x| x.1.id().0 == id) {
-            return Some(("widget_schermo", json!(m.widget_schermi[i].0)));
-        }
-        if m.nerd.iter().any(|(_, item)| item.id().0 == id) {
-            let scelte: Vec<&str> = m.nerd.iter().filter(|(_, item)| item.is_checked()).map(|(nid, _)| *nid).collect();
-            return Some(("nerd", json!(scelte)));
-        }
-        if let Some(&(g, k, _)) = m.orologio_scelte.iter().find(|x| x.2.id().0 == id) {
-            return Some((["orologio_stile", "orologio_dimensione", "orologio_posizione", "orologio_colore"][g], json!(OROLOGIO[g].1[k].0)));
-        }
-        if m.rot_specie.iter().any(|x| x.id().0 == id) {
-            return Some(("rotazione_escluse", json!(escluse(&m.rot_specie))));
-        }
-        // uno schermo: cosa mostra, i suoi sfondi in rotazione, il suo orologio
-        for ss in &m.sfondo_schermi {
-            if let Some(k) = scelta(&ss.voci) {
-                // 0 = come tutti, poi come `animale` (0 = a rotazione, 1.. = uno sfondo)
-                let animale = (k > 0).then(|| k as u32 - 1);
-                return Some(("schermo_sfondo", json!({ "schermo": ss.id, "animale": animale })));
-            }
-            if ss.rot_come.id().0 == id {
-                // spuntata = di nuovo come tutti; tolta = una lista sua, per ora uguale
-                let escluse = (!ss.rot_come.is_checked()).then(|| self.cfg.rotazione_escluse.clone());
-                return Some(("schermo_rotazione", json!({ "schermo": ss.id, "escluse": escluse })));
-            }
-            if scelta(&ss.rot).is_some() {
-                return Some(("schermo_rotazione", json!({ "schermo": ss.id, "escluse": escluse(&ss.rot) })));
-            }
-        }
-        for os in &m.orologio_schermi {
-            for (chiave, scelte, voci) in &os.gruppi {
-                if let Some(k) = scelta(voci) {
-                    let valore = (k > 0).then(|| scelte[k - 1].0);
-                    return Some(("schermo_orologio", json!({ "schermo": os.id, "chiave": chiave, "valore": valore })));
-                }
-            }
-        }
-        #[cfg(any(windows, target_os = "macos"))]
-        if let Some(i) = m.salva_scene.iter().position(|(_, v)| v.id().0 == id) {
-            return Some(("salvaschermo_scena", json!(m.salva_scene[i].0)));
-        }
-        None
-    }
-
-    /// Cambia un'impostazione (vedi in cima). Un valore che non va non cambia niente (e le
-    /// spunte del menu tornano come dice la config).
+    /// Cambia un'impostazione (vedi in cima). Un valore che non va non cambia niente.
     pub(super) fn imposta(&mut self, chiave: &str, v: &Value) -> Esito {
         let esito = self.applica(chiave, v);
         if esito.is_none() {
             zoo_log!("impostazioni: {chiave} = {v}: non va, niente di cambiato");
         }
-        self.segna_menu();
         esito.unwrap_or(Esito::Niente)
     }
 
@@ -309,7 +216,7 @@ impl Core {
             // non è nella config: è l'avvio automatico del sistema
             "avvio" => {
                 autostart::set(si?);
-                self.menus.avvio.set_checked(autostart::enabled());
+                self.avvio = autostart::enabled();
                 return Some(Esito::Niente);
             }
             // una scelta da una lista
@@ -381,7 +288,6 @@ impl Core {
                 }
                 // "La tua foto" senza una foto: prima la si sceglie (poi diventa lo sfondo)
                 if a == Self::posizione_foto() && self.foto.is_none() {
-                    self.segna_menu();
                     return Some(self.scegli_foto());
                 }
                 c.animale = a;
@@ -501,17 +407,14 @@ impl Core {
             }
             #[cfg(any(windows, target_os = "macos"))]
             "salvaschermo_scena" => {
-                let id = testo?;
-                let i = self.menus.salva_scene.iter().position(|(sid, _)| *sid == id)?;
+                let scelta = testo?;
+                let (id, _) = scene_salvaschermo().into_iter().find(|(sid, _)| *sid == scelta)?;
                 // va nelle impostazioni dello screensaver (screensaver.json, che su macOS il
                 // modulo legge anche dalla sua sandbox: vedi dreams/src/config.rs)
                 let mut s = ascii_dreams::Config::carica();
-                s.scena = self.menus.salva_scene[i].0.to_string();
+                s.scena = id.to_string();
                 if let Err(e) = s.salva() {
                     zoo_log!("screensaver: impostazioni non salvate: {e}");
-                }
-                for (k, (_, voce)) in self.menus.salva_scene.iter().enumerate() {
-                    voce.set_checked(k == i);
                 }
                 return Some(Esito::Niente);
             }
@@ -536,94 +439,6 @@ impl Core {
         let adesso = crate::sveglia::minuti_adesso();
         self.cfg.sveglia_suonata = if crate::sveglia::gia_passata(minuti, adesso) { crate::aggiornamenti::adesso() } else { 0 };
         zoo_log!("sveglia: alle {} \"{}\", ogni giorno {}", self.cfg.sveglia, self.cfg.sveglia_testo, self.cfg.sveglia_ogni_giorno);
-    }
-
-    /// Rimette le spunte e i testi del menu come dice la config (dopo un cambio dalla
-    /// finestra, o un valore rifiutato). Le voci che non cambiano restano come sono (`spunta`).
-    pub(super) fn segna_menu(&self) {
-        let (m, c) = (&self.menus, &self.cfg);
-        let bool_di = |k: &str| match k {
-            "statistiche" => Some(c.widget_statistiche),
-            "musica" => Some(c.widget_musica),
-            "widget_sfondo_pieno" => Some(c.widget_sfondo_pieno),
-            "pomodoro_lunga" => Some(c.pomodoro_ogni > 0),
-            "clic" => Some(c.clic_desktop),
-            "puntatore" => Some(c.puntatore),
-            "orologio" => Some(c.orologio),
-            "orologio_data" => Some(c.orologio_data),
-            "sveglia_ogni" => Some(c.sveglia_ogni_giorno),
-            "neve" => Some(c.neve_feste),
-            "koi" => Some(c.koi_in_carica),
-            "pausa_batteria" => Some(c.pausa_batteria),
-            "pausa_schermo_intero" => Some(c.pausa_schermo_intero),
-            "pausa_coperto" => Some(c.pausa_coperto),
-            "aggiornamenti" => Some(c.controlla_aggiornamenti),
-            "notifica" => Some(c.notifica_aggiornamenti),
-            // l'avvio automatico lo sa il sistema: la voce si rimette quando cambia
-            _ => None,
-        };
-        for (k, item) in spunte(m) {
-            if let Some(b) = bool_di(k) {
-                spunta(item, b);
-            }
-        }
-        m.notifica.set_enabled(c.controlla_aggiornamenti);
-        let segna = |voci: &[CheckMenuItem], scelta: &dyn Fn(usize) -> bool| {
-            for (k, item) in voci.iter().enumerate() {
-                spunta(item, scelta(k));
-            }
-        };
-        // un valore che non è nella lista vale come quello di serie, come quando si fa il menu
-        let tema = if TEMI.iter().any(|t| t.0 == c.tema) { c.tema.as_str() } else { "scuro" };
-        segna(&m.temi, &|k| TEMI[k].0 == tema);
-        let fps = if FOTOGRAMMI.iter().any(|f| f.0 == c.fotogrammi) { c.fotogrammi } else { 30 };
-        segna(&m.fotogrammi, &|k| FOTOGRAMMI[k].0 == fps);
-        segna(&m.dimensioni, &|k| DIMENSIONI[k].0 == c.widget_dimensione);
-        segna(&m.cornici, &|k| CORNICI[k].0 == c.widget_cornice);
-        segna(&m.angoli, &|k| ANGOLI[k].0 == c.widget_angolo);
-        segna(&m.pomodoro_durate, &|k| POMODORI[k].0 == c.pomodoro_lavoro && POMODORI[k].1 == c.pomodoro_pausa);
-        for (id, item) in &m.nerd {
-            spunta(item, c.widget_nerd.iter().any(|x| x == id));
-        }
-        let mut copia = c.clone();
-        let attuali: Vec<String> = (0..OROLOGIO.len()).map(|g| orologio_cfg(&mut copia, g).clone()).collect();
-        for (g, k, item) in &m.orologio_scelte {
-            let attuale = &attuali[*g];
-            let di_serie = if *g == 1 { "medio" } else { OROLOGIO[*g].1[0].0 };
-            let attuale = if OROLOGIO[*g].1.iter().any(|s| s.0 == attuale) { attuale.as_str() } else { di_serie };
-            spunta(item, OROLOGIO[*g].1[*k].0 == attuale);
-        }
-        for os in &m.orologio_schermi {
-            let sue = c.orologio_schermi.get(&os.id);
-            for (chiave, scelte, voci) in &os.gruppi {
-                let suo = sue.and_then(|x| x.get(*chiave)).map(String::as_str);
-                let attuale = scelte.iter().position(|v| Some(v.0) == suo).map_or(0, |k| k + 1);
-                segna(voci, &|k| k == attuale);
-            }
-        }
-        // lo sfondo: tutti gli schermi, ogni schermo, la rotazione, la foto
-        self.segna_animale();
-        self.segna_sfondo_schermi();
-        segna_rotazione(&m.rot_specie, &c.rotazione_escluse);
-        for ss in &m.sfondo_schermi {
-            let sua = c.rotazione_escluse_schermi.get(&ss.id);
-            spunta(&ss.rot_come, sua.is_none());
-            segna_rotazione(&ss.rot, sua.unwrap_or(&c.rotazione_escluse));
-        }
-        self.segna_foto();
-        self.segna_widget_schermo();
-        // i testi (solo quelli cambiati: su Linux ogni testo nuovo va al menu su D-Bus)
-        let testo = |item: &MenuItem, t: String| {
-            if item.text() != t {
-                item.set_text(t);
-            }
-        };
-        for (item, s) in m.nomi.iter().zip(con_nome()) {
-            testo(item, etichetta_nome(s.nome, c.nomi.get(s.id).map(String::as_str).unwrap_or("")));
-        }
-        testo(&m.nota, etichetta_nota(&c.nota));
-        testo(&m.conto, etichetta_conto(c));
-        testo(&m.sveglia, etichetta_sveglia(c));
     }
 
     /// Un messaggio della finestra delle impostazioni (vedi in cima)
@@ -660,44 +475,14 @@ impl Core {
             return Esito::Niente;
         }
         zoo_log!("impostazioni: dalla finestra azione {azione}");
-        match azione {
-            "esci" => return Esito::Esci,
-            // "Tieni questo sfondo": resta quello di adesso, che sa solo la pagina (risposta_animale)
-            "ferma_rotazione" => return if self.gira_qualcosa() { Esito::FermaRotazione } else { Esito::Niente },
-            _ => {}
-        }
-        let m = &self.menus;
-        // le azioni con una voce del menu fanno quello che fa la voce
-        let voce = match azione {
-            "scegli_foto" => Some(m.foto_scegli.id()),
-            "scegli_cartella" => Some(m.foto_scegli_cartella.id()),
-            "foto_successiva" => Some(m.foto_successiva.id()),
-            "apri_scene" => Some(m.scene_cartella.id()),
-            "salva_foto" => Some(m.foto.id()),
-            "ricarica" => Some(m.ricarica.id()),
-            "salvaschermo" => Some(m.salvaschermo.id()),
-            "pomodoro_avvia" => Some(m.pomodoro_avvia.id()),
-            "pomodoro_salta" => m.pomodoro_salta.is_enabled().then(|| m.pomodoro_salta.id()),
-            "pomodoro_ferma" => m.pomodoro_ferma.is_enabled().then(|| m.pomodoro_ferma.id()),
-            "scarica_aggiornamento" => Some(m.aggiornamento.id()),
-            #[cfg(any(windows, target_os = "macos"))]
-            "prova_salvaschermo" => Some(m.salva_prova.id()),
-            _ => None,
-        };
-        match voce {
-            Some(id) => {
-                let id = id.0.clone();
-                self.on_menu(&id)
-            }
-            None => Esito::Niente,
-        }
+        self.azione(azione)
     }
 
     /// Tutto quello che serve alla finestra delle impostazioni: le scelte possibili e quelle
     /// fatte. Senza valori che cambiano da soli (il pomodoro ha la fine, non i minuti che
     /// mancano): chi lo manda può confrontarlo con quello di prima e mandarlo solo se cambia.
     pub fn stato_impostazioni(&self) -> Value {
-        let (m, c) = (&self.menus, &self.cfg);
+        let c = &self.cfg;
         let nomi: Vec<&str> = con_nome().map(|s| s.id).collect();
         let sfondi: Vec<Value> = specie()
             .iter()
@@ -727,10 +512,14 @@ impl Core {
             "linux"
         };
         #[cfg(any(windows, target_os = "macos"))]
-        let salvaschermo = json!({
-            "scene": m.salva_scene.iter().map(|(id, v)| json!([id, v.text()])).collect::<Vec<_>>(),
-            "scena": m.salva_scene.iter().find(|(_, v)| v.is_checked()).map(|(id, _)| *id),
-        });
+        let salvaschermo = {
+            let scene = scene_salvaschermo();
+            let scelta = ascii_dreams::Config::carica().scena;
+            json!({
+                "scene": coppie(&scene),
+                "scena": scene.iter().find(|(id, _)| *id == scelta).map_or("rotazione", |(id, _)| *id),
+            })
+        };
         #[cfg(target_os = "linux")]
         let salvaschermo = Value::Null;
         let finta = crate::aggiornamenti::finta();
@@ -795,6 +584,7 @@ impl Core {
             "nerd": nerd,
         });
         let pomodoro = self.pomodoro.json();
+        let (stato_pomodoro, avvia, attivo) = self.testi_pomodoro();
         json!({
             "sistema": sistema,
             "tema": self.tema_pagina,
@@ -809,16 +599,16 @@ impl Core {
                 "cartella": self.foto_cartella.as_ref().map(|f| f.dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()),
             },
             "pomodoro": {
-                "stato": m.pomodoro_stato.text(),
-                "avvia": m.pomodoro_avvia.text(),
-                "attivo": m.pomodoro_ferma.is_enabled(),
+                "stato": stato_pomodoro,
+                "avvia": avvia,
+                "attivo": attivo,
                 "fine": pomodoro.get("fine").cloned().unwrap_or(Value::Null),
             },
             "salvaschermo": salvaschermo,
             "prova": prova_impostazioni(),
             "anteprima": self.anteprima.is_some(),
-            "avvio": m.avvio.is_checked(),
-            "avvio_nome": m.avvio.text(),
+            "avvio": self.avvio,
+            "avvio_nome": if cfg!(windows) { "Avvia con Windows" } else { "Apri al login" },
             "cfg": cfg,
         })
     }

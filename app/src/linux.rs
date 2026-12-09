@@ -1449,8 +1449,7 @@ pub fn run() {
             shared::estensione_vecchia();
         }
     }
-    // false: niente "Usa come screensaver…" (Windows e macOS); qui c'è il sottomenu Screensaver
-    let (core, menu) = Core::new(false);
+    let (core, menu) = Core::new();
     if let Some(bus) = &bus {
         if !registra_clic(bus, &proxy) {
             zoo_log!("clic sul desktop: non riesco a registrare l'oggetto D-Bus");
@@ -1459,7 +1458,7 @@ pub fn run() {
             ascolta_estensione(bus, &proxy);
         }
     }
-    // lo screensaver: il suo sottomenu va dopo "Apri al login"
+    // lo screensaver (le sue scelte sono nella finestra delle impostazioni)
     let p = std::sync::Mutex::new(proxy.clone());
     let avvisa: std::sync::Arc<dyn Fn(salvaschermo::Segnale) + Send + Sync> = std::sync::Arc::new(move |s| {
         if let Ok(p) = p.lock() {
@@ -1467,7 +1466,6 @@ pub fn run() {
         }
     });
     let salva = salvaschermo::Salvaschermo::new(bus.as_ref(), avvisa, &core.cfg);
-    salva.inserisci(&menu, &core.menus.avvio.id().0);
     let mut menu = Some(menu);
     let mut app = App {
         core,
@@ -1575,21 +1573,17 @@ pub fn run() {
             app.salva.segnale(s, &app.core.cfg, app.bus.as_ref(), app.bloccato, coperto);
             app.check_pause();
         }
-        Event::UserEvent(Evento::Menu(id)) if app.salva.on_menu(&id, &mut app.core.cfg, app.bus.as_ref()) => {
-            app.check_pause();
-        }
         Event::UserEvent(Evento::Menu(id)) => {
             let e = app.core.on_menu(&id);
             app.esito(e, target, &proxy, control_flow);
         }
         Event::UserEvent(Evento::Impostazioni(messaggio)) => {
-            // lo screensaver ha il suo sottomenu (salvaschermo_linux.rs): le sue scelte passano da lì
-            match app.salva.voce_per(&messaggio) {
-                Some(id) if app.salva.on_menu(&id, &mut app.core.cfg, app.bus.as_ref()) => app.check_pause(),
-                _ => {
-                    let e = app.core.dalla_finestra(&messaggio);
-                    app.esito(e, target, &proxy, control_flow);
-                }
+            // lo screensaver (salvaschermo_linux.rs) ha le sue scelte: passano da lui
+            if app.salva.dalla_finestra(&messaggio, &mut app.core.cfg, app.bus.as_ref()) {
+                app.check_pause();
+            } else {
+                let e = app.core.dalla_finestra(&messaggio);
+                app.esito(e, target, &proxy, control_flow);
             }
             app.aggiorna_impostazioni(true);
         }

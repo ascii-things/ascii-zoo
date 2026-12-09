@@ -228,12 +228,6 @@ pub fn leggi_data(s: &str) -> Option<String> {
     (2000..=2200).contains(&y).then(|| format!("{y:04}-{m:02}-{g:02}"))
 }
 
-/// "2026-12-25" -> "25/12/2026", per mostrarla nel menu e nella finestrella
-pub fn data_italiana(iso: &str) -> String {
-    let p: Vec<&str> = iso.split('-').collect();
-    if p.len() == 3 { format!("{}/{}/{}", p[2], p[1], p[0]) } else { iso.to_string() }
-}
-
 /// Un eseguibile che non resta dov'è: compilato da cargo (`target/debug`, `target/release`),
 /// nella cartella temporanea o, su macOS, aperto dal DMG (`/Volumes`) o "traslocato" da
 /// Gatekeeper (`AppTranslocation`). L'avvio automatico non lo si sposta lì da solo.

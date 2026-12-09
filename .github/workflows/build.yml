@@ -40,9 +40,9 @@ jobs:
       - name: Prova - statistiche per nerd
         run: app/target/release/ascii-zoo.exe --statistiche
 
-      # il menu dell'icona con il programma vero, clic e tasti simulati: le impostazioni lo
-      # lasciano aperto, Esc, un clic fuori e le altre voci lo chiudono
-      - name: Prova - il menu resta aperto sulle impostazioni
+      # il menu dell'icona con il programma vero, clic e tasti simulati: solo Impostazioni… ed
+      # Esci; il clic sinistro sull'icona apre la finestra delle impostazioni
+      - name: Prova - il menu dell'icona e il clic sinistro
         # con un tag la prova (che simula clic sul desktop del runner) non deve fermare
         # l'exe, la firma e la Release: se fallisce resta il segno rosso del passo
         continue-on-error: ${{ startsWith(github.ref, 'refs/tags/') }}
@@ -96,7 +96,7 @@ jobs:
           if-no-files-found: warn
 
       # scene tue: con la cartella delle scene l'app scrive un file per ogni sfondo di serie
-      # in scene\di-serie, e un file della cartella (lucciole.js) diventa una voce del menu
+      # in scene\di-serie, e un file della cartella (lucciole.js) diventa uno sfondo in più
       - name: Prova - scene tue
         continue-on-error: ${{ startsWith(github.ref, 'refs/tags/') }}
         shell: pwsh
@@ -397,8 +397,8 @@ jobs:
           sed -i '' "s#<string>$version</string>#<string>0.0.1</string>#" "$mod/Contents/Info.plist"
           grep -q 0.0.1 "$mod/Contents/Info.plist"
 
-      # "Prova adesso" del menu Screensaver: l'app carica il suo modulo a tutto schermo, con la
-      # scena di screensaver.json (quello che scrive il menu); la foto deve essere quasi tutta
+      # "Prova adesso" dello screensaver (Impostazioni… > Sistema): l'app carica il suo modulo a
+      # tutto schermo, con la scena di screensaver.json (quello che scrive la finestra); la foto deve essere quasi tutta
       # scura (il fondo delle scene) ma con la scena accesa, e un clic lo chiude
       - name: Prova - "Prova adesso" dello screensaver
         # con un tag non deve fermare il DMG e la Release (foto e clic simulati dipendono dal runner)
@@ -508,7 +508,7 @@ jobs:
           rm "$cfg/config.json"
 
       # scene tue: con la cartella delle scene l'app scrive un file per ogni animale di serie in
-      # scene/di-serie (14 animali e 10 paesaggi), e lucciole.js è la voce 25 del menu Sfondo (dopo
+      # scene/di-serie (14 animali e 10 paesaggi), e lucciole.js è lo sfondo 25 (dopo
       # "A rotazione", i 14 animali e i 10 paesaggi): nella foto l'erba con le lucciole. Il
       # config.json è scritto come una versione fino alla 0.8 (9 animali e 6 paesaggi, posizione
       # 16, senza animali_di_serie): l'app lo sposta da sola alla 25, così si prova anche la migrazione
@@ -577,7 +577,7 @@ jobs:
           diff -r "build/ASCII Zoo.app/Contents/Resources/ASCII Zoo.saver" "$HOME/Library/Screen Savers/ASCII Zoo.saver"
           grep -i "screensaver" app-macos.log || true
 
-      # come la voce del menu: installa e apre le impostazioni del salvaschermo. Solo foto
+      # come il pulsante della finestra: installa e apre le impostazioni del salvaschermo. Solo foto
       # da guardare, non fa fallire il job: la lista del dialogo crea solo le voci visibili
       # e System Events non la vede, quindi ASCII Zoo non si sceglie da qui
       - name: Prova - apre le impostazioni del salvaschermo (foto)

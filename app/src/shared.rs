@@ -9,14 +9,14 @@
 //! - `nucleo`: Core, le impostazioni mandate alle pagine e il giro ogni ~2 s
 //! - `rotazione`: lo sfondo di ogni schermo
 //! - `tua_foto`: "La tua foto"
-//! - `azioni`: cosa fare quando si sceglie una voce del menu
-//! - `impostazioni`: ogni cambio per valore (dal menu e dalla finestra "Impostazioni…")
+//! - `azioni`: le voci del menu dell'icona e i pulsanti della finestra "Impostazioni…"
+//! - `impostazioni`: ogni cambio per valore, e la finestra "Impostazioni…"
 
-use tray_icon::menu::{CheckMenuItem, IconMenuItem, Menu, MenuItem, MenuItemKind, PredefinedMenuItem, Submenu};
+use tray_icon::menu::{IconMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tray_icon::Icon;
 
 use crate::config::{
-    autostart, data_italiana, leggi_data, pulisci_nome, pulisci_testo, Config, ETICHETTA_MAX, NOME_MAX, NOTA_MAX,
+    autostart, leggi_data, pulisci_nome, pulisci_testo, Config, ETICHETTA_MAX, NOTA_MAX,
 };
 use crate::{dialog, tema};
 use crate::nerd::{self, Nerd};
@@ -149,7 +149,7 @@ pub enum Esito {
     Niente,
 }
 
-/// impostazioni + menu: la logica del menu, senza finestre
+/// le impostazioni e cosa farne, senza finestre
 pub struct Core {
     pub cfg: Config,
     pub menus: Menus,
@@ -164,8 +164,9 @@ pub struct Core {
     musica: Riproduzione,
     /// il pomodoro, uno solo per tutti gli schermi
     pomodoro: Pomodoro,
-    /// ultimo titolo del sottomenu "Pomodoro" (si cambia solo quando cambia)
-    pomodoro_titolo: String,
+    /// "Avvia con Windows" / "Apri al login" è acceso (lo sa il sistema: letto all'avvio e
+    /// a ogni cambio, non a ogni stato della finestra)
+    avvio: bool,
     /// "Rotazione > Spenta": gli sfondi che le pagine dicono di mostrare, man mano che rispondono
     animale_mostrato: std::sync::Arc<std::sync::Mutex<Option<Fermo>>>,
     /// il menu dell'icona (per la voce dell'aggiornamento, che compare e scompare)
