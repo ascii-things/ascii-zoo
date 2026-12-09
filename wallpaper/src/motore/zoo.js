@@ -75,6 +75,7 @@
     this.tile = tile;
     this.cols = Math.ceil(w / this.cell);
     this.rows = Math.ceil(h / this.cell);
+    if (global.zooNota) global.zooNota('resize del motore: ' + w + 'x' + h + ', canvas svuotato');
     this.canvas.width = this.cols * tile;
     this.canvas.height = this.rows * tile;
     this.canvas.style.width = this.cols * this.cell + 'px';
@@ -203,6 +204,7 @@
     img.src = a.toDataURL('image/png');
     this.invalidate(); // caratteri nuovi (es. il font è arrivato): si ridisegna tutto
     TEMPI.atlanti++; TEMPI.atlante_ms += Math.round(ora() - t0); TEMPI.righe = n;
+    if (global.zooNota) global.zooNota('atlante rifatto: ' + n + ' righe, ' + Math.round(ora() - t0) + ' ms');
   };
 
   // Tema chiaro o scuro: i colori sono "cotti" nell'atlante dei caratteri, che si rifà.
@@ -318,6 +320,7 @@
   // dimentica cosa c'è sul canvas: al prossimo fotogramma si ridisegna tutto
   Zoo.prototype.invalidate = function () {
     if (!this.shown) return;
+    if (global.zooNota) global.zooNota('invalidate (canvas svuotato)');
     this.ctx.setTransform(1, 0, 0, 1, 0, 0);
     this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     this.shown.fill(-1);
@@ -376,6 +379,7 @@
     this.creatures.forEach(function (c) { c.dying = true; });
     this.food.forEach(function (f) { f.life = Math.min(f.life, f.age + 0.4); });
     this.species = sp;
+    if (global.zooNota) global.zooNota('sfondo: ' + id);
     this.populate(false);
     return true;
   };

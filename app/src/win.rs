@@ -163,7 +163,7 @@ impl App {
             let pause = battery || full == Some(s.rect) || (coperto && unsafe { desktop_coperto(s.rect) });
             if pause != s.paused {
                 s.paused = pause;
-                zoo_log!("schermo {}: {}", s.id, if pause { "in pausa" } else { "riparte" });
+                zoo_log!("{} schermo {}: {}", adesso(), s.id, if pause { "in pausa" } else { "riparte" });
                 s.js(if pause { JS_STOP } else { JS_START });
             }
         }
@@ -308,6 +308,7 @@ impl App {
             && self.screens.iter().all(|s| {
                 (unsafe { IsWindow(Some(s.hwnd)).as_bool() }) && mons.iter().any(|m| m.0 == s.rect && m.1.id == s.id)
             });
+        zoo_log!("{} rifaccio gli sfondi: {}", adesso(), if same { "stessi schermi, solo riposizionati" } else { "schermi cambiati, WebView nuove" });
         if same {
             for s in &self.screens {
                 unsafe { desktop::fit(s.hwnd, s.parent, s.rect) };
@@ -445,8 +446,22 @@ impl App {
             for s in &self.screens {
                 if !fatti.contains(&s.parent) {
                     fatti.push(s.parent);
-                    unsafe { desktop::riordina(s.parent) };
+                    if unsafe { desktop::riordina(s.parent) } {
+                        zoo_log!("{} desktop: la WorkerW (lo sfondo fisso di Windows) era sopra lo sfondo animato, rimessa in fondo", adesso());
+                    }
                 }
+            }
+        }
+        if self.ticks % 8 == 0 && shared::log_attivo() {
+            // prova del lampo nero: il diario della pagina (eventi che possono svuotare lo sfondo)
+            for s in &self.screens {
+                let id = s.id.clone();
+                let _ = s.webview.evaluate_script_with_callback("window.zooDiario ? zooDiario() : ''", move |r| {
+                    let r: String = serde_json::from_str(&r).unwrap_or_default();
+                    for riga in r.lines().filter(|l| !l.is_empty()) {
+                        zoo_log!("diario {id}: {riga}");
+                    }
+                });
             }
         }
         if self.ticks % 8 == 0 {
@@ -681,6 +696,7 @@ unsafe extern "system" fn control_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPA
             LRESULT(0)
         }
         WM_DISPLAYCHANGE => {
+            zoo_log!("{} WM_DISPLAYCHANGE: i monitor sono cambiati", adesso());
             REBUILD.store(true, Ordering::SeqCst);
             LRESULT(0)
         }
@@ -704,6 +720,7 @@ unsafe extern "system" fn control_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPA
         }
         m if m != 0 && m == TASKBAR_CREATED.load(Ordering::SeqCst) => {
             // Explorer è ripartito: il desktop è nuovo, gli sfondi vanno riagganciati
+            zoo_log!("{} TaskbarCreated: Explorer è ripartito", adesso());
             REBUILD.store(true, Ordering::SeqCst);
             LRESULT(0)
         }
@@ -739,6 +756,12 @@ unsafe fn prendi_il_posto(mutex: HANDLE) -> bool {
         }
     }
     preso(3000)
+}
+
+/// l'ora di adesso per il log (HH:MM:SS.mmm, ora del PC), da confrontare con il diario della pagina
+fn adesso() -> String {
+    let t = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
+    format!("{:02}:{:02}:{:02}.{:03}", t.wHour, t.wMinute, t.wSecond, t.wMilliseconds)
 }
 
 /// ridisegna lo sfondo normale di Windows quando il programma si chiude

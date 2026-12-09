@@ -40,6 +40,23 @@
   document.addEventListener('visibilitychange', function () {
     if (!document.hidden) { zoo.ridisegna(); ridisegnaOra(); }
   });
+  // Prova del lampo nero (Windows): un diario degli eventi che possono lasciare lo sfondo vuoto
+  // per un attimo, con l'ora. L'app, con ASCII_ZOO_LOG=1, lo legge ogni 2 secondi e lo mette nel log
+  var diario = [];
+  function nota(cosa) {
+    var d = new Date(), z = function (n, k) { return String(n).padStart(k || 2, '0'); };
+    if (diario.length < 300) diario.push(z(d.getHours()) + ':' + z(d.getMinutes()) + ':' + z(d.getSeconds()) + '.' + z(d.getMilliseconds(), 3) + ' ' + cosa);
+  }
+  window.zooNota = nota;
+  window.zooDiario = function () { var d = diario.join('\n'); diario = []; return d; };
+  [['canvas', canvas], ['sopra', zoo.over], ['alone', $('glow')]].forEach(function (c) {
+    if (!c[1]) return;
+    c[1].addEventListener('contextlost', function () { nota(c[0] + ': contextlost (la GPU ha perso il canvas)'); });
+    c[1].addEventListener('contextrestored', function () { nota(c[0] + ': contextrestored'); });
+  });
+  document.addEventListener('visibilitychange', function () { nota('pagina ' + (document.hidden ? 'nascosta' : 'visibile')); });
+  window.addEventListener('resize', function () { nota('resize ' + innerWidth + 'x' + innerHeight + ', dpr ' + devicePixelRatio); });
+  nota('diario acceso');
   var resizeTimer = 0;
   window.addEventListener('resize', function () {
     clearTimeout(resizeTimer);

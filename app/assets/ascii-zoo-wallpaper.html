@@ -5402,6 +5402,7 @@ h1 {
     this.tile = tile;
     this.cols = Math.ceil(w / this.cell);
     this.rows = Math.ceil(h / this.cell);
+    if (global.zooNota) global.zooNota('resize del motore: ' + w + 'x' + h + ', canvas svuotato');
     this.canvas.width = this.cols * tile;
     this.canvas.height = this.rows * tile;
     this.canvas.style.width = this.cols * this.cell + 'px';
@@ -5530,6 +5531,7 @@ h1 {
     img.src = a.toDataURL('image/png');
     this.invalidate(); // caratteri nuovi (es. il font è arrivato): si ridisegna tutto
     TEMPI.atlanti++; TEMPI.atlante_ms += Math.round(ora() - t0); TEMPI.righe = n;
+    if (global.zooNota) global.zooNota('atlante rifatto: ' + n + ' righe, ' + Math.round(ora() - t0) + ' ms');
   };
 
   // Tema chiaro o scuro: i colori sono "cotti" nell'atlante dei caratteri, che si rifà.
@@ -5645,6 +5647,7 @@ h1 {
   // dimentica cosa c'è sul canvas: al prossimo fotogramma si ridisegna tutto
   Zoo.prototype.invalidate = function () {
     if (!this.shown) return;
+    if (global.zooNota) global.zooNota('invalidate (canvas svuotato)');
     this.ctx.setTransform(1, 0, 0, 1, 0, 0);
     this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     this.shown.fill(-1);
@@ -5703,6 +5706,7 @@ h1 {
     this.creatures.forEach(function (c) { c.dying = true; });
     this.food.forEach(function (f) { f.life = Math.min(f.life, f.age + 0.4); });
     this.species = sp;
+    if (global.zooNota) global.zooNota('sfondo: ' + id);
     this.populate(false);
     return true;
   };
@@ -6511,6 +6515,7 @@ h1 {
     var now = global.performance.now(), period = 1000 / this.fps;
     // con l'aggancio allo schermo: non è ancora ora (4 ms di margine, meno di mezzo aggiornamento)
     if (this.vsync && this.last && now - this.last < period - 4) { this._prossimo(period); return; }
+    if (this.last && now - this.last > 250 && global.zooNota) global.zooNota('fotogramma dopo ' + Math.round(now - this.last) + ' ms' + (global.document && global.document.hidden ? ' (pagina nascosta)' : ''));
     var dt = this.last ? (now - this.last) / 1000 : 1 / this.fps;
     this.last = now;
     this.step(Math.min(dt, 0.05) * this.speed);
@@ -6534,6 +6539,7 @@ h1 {
 
   Zoo.prototype.start = function () {
     if (this.running) return;
+    if (global.zooNota) global.zooNota('start');
     this.running = true;
     this.ridisegna(); // in pausa il browser può aver perso un pezzo del canvas
     this.last = 0;
@@ -6543,6 +6549,7 @@ h1 {
   };
 
   Zoo.prototype.stop = function () {
+    if (this.running && global.zooNota) global.zooNota('stop');
     this.running = false;
     if (this._timer) { global.clearTimeout(this._timer); this._timer = 0; }
     if (this._raf) { global.cancelAnimationFrame(this._raf); this._raf = 0; }
@@ -6598,6 +6605,23 @@ h1 {
   document.addEventListener('visibilitychange', function () {
     if (!document.hidden) { zoo.ridisegna(); ridisegnaOra(); }
   });
+  // Prova del lampo nero (Windows): un diario degli eventi che possono lasciare lo sfondo vuoto
+  // per un attimo, con l'ora. L'app, con ASCII_ZOO_LOG=1, lo legge ogni 2 secondi e lo mette nel log
+  var diario = [];
+  function nota(cosa) {
+    var d = new Date(), z = function (n, k) { return String(n).padStart(k || 2, '0'); };
+    if (diario.length < 300) diario.push(z(d.getHours()) + ':' + z(d.getMinutes()) + ':' + z(d.getSeconds()) + '.' + z(d.getMilliseconds(), 3) + ' ' + cosa);
+  }
+  window.zooNota = nota;
+  window.zooDiario = function () { var d = diario.join('\n'); diario = []; return d; };
+  [['canvas', canvas], ['sopra', zoo.over], ['alone', $('glow')]].forEach(function (c) {
+    if (!c[1]) return;
+    c[1].addEventListener('contextlost', function () { nota(c[0] + ': contextlost (la GPU ha perso il canvas)'); });
+    c[1].addEventListener('contextrestored', function () { nota(c[0] + ': contextrestored'); });
+  });
+  document.addEventListener('visibilitychange', function () { nota('pagina ' + (document.hidden ? 'nascosta' : 'visibile')); });
+  window.addEventListener('resize', function () { nota('resize ' + innerWidth + 'x' + innerHeight + ', dpr ' + devicePixelRatio); });
+  nota('diario acceso');
   var resizeTimer = 0;
   window.addEventListener('resize', function () {
     clearTimeout(resizeTimer);

@@ -35,6 +35,7 @@
     var now = global.performance.now(), period = 1000 / this.fps;
     // con l'aggancio allo schermo: non è ancora ora (4 ms di margine, meno di mezzo aggiornamento)
     if (this.vsync && this.last && now - this.last < period - 4) { this._prossimo(period); return; }
+    if (this.last && now - this.last > 250 && global.zooNota) global.zooNota('fotogramma dopo ' + Math.round(now - this.last) + ' ms' + (global.document && global.document.hidden ? ' (pagina nascosta)' : ''));
     var dt = this.last ? (now - this.last) / 1000 : 1 / this.fps;
     this.last = now;
     this.step(Math.min(dt, 0.05) * this.speed);
@@ -58,6 +59,7 @@
 
   Zoo.prototype.start = function () {
     if (this.running) return;
+    if (global.zooNota) global.zooNota('start');
     this.running = true;
     this.ridisegna(); // in pausa il browser può aver perso un pezzo del canvas
     this.last = 0;
@@ -67,6 +69,7 @@
   };
 
   Zoo.prototype.stop = function () {
+    if (this.running && global.zooNota) global.zooNota('stop');
     this.running = false;
     if (this._timer) { global.clearTimeout(this._timer); this._timer = 0; }
     if (this._raf) { global.cancelAnimationFrame(this._raf); this._raf = 0; }

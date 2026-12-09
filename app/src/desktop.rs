@@ -120,13 +120,16 @@ pub unsafe fn attach(hwnd: HWND) -> Option<Embed> {
 /// o un cambio di sfondo) Explorer la rimette subito sotto le icone, sopra gli animali,
 /// che restano accesi ma coperti. Se è successo la si rimanda in fondo.
 /// Sono due chiamate e non manda messaggi: si può fare spesso.
-pub unsafe fn riordina(parent: HWND) {
+/// true se l'ha dovuta spostare.
+pub unsafe fn riordina(parent: HWND) -> bool {
     let Ok(worker) = FindWindowExW(Some(parent), None, w!("WorkerW"), None) else {
-        return;
+        return false;
     };
     if GetWindow(worker, GW_HWNDNEXT).is_ok_and(|h| !h.is_invalid()) {
         let _ = SetWindowPos(worker, Some(HWND_BOTTOM), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        return true;
     }
+    false
 }
 
 /// Porta la finestra a coprire `screen` (coordinate dello schermo, pixel fisici).
