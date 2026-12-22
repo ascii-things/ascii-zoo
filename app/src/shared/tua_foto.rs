@@ -2,6 +2,9 @@
 
 use super::*;
 
+/// ogni quanto si cerca di nuovo una cartella di foto che non c'è
+pub(super) const RIPROVA_CARTELLA: std::time::Duration = std::time::Duration::from_secs(60);
+
 impl Core {
     /// La tua foto per la pagina ('' = nessuna)
     pub fn js_foto(&self) -> String {
@@ -104,9 +107,11 @@ impl Core {
     /// in rotazione
     pub(super) fn foto_visibile(&self) -> bool {
         let p = Self::posizione_foto();
-        self.cfg.animale == p
-            || self.cfg.animale_schermi.values().any(|a| *a == p)
-            || (self.gira_qualcosa() && !self.cfg.rotazione_escluse.iter().any(|e| e == crate::foto_sfondo::ID))
+        // schermo per schermo: ognuno può avere il suo sfondo e la sua lista in rotazione
+        self.schermi.iter().any(|s| match self.animale_di(&s.id) {
+            0 => !self.escluse_di(&s.id).iter().any(|e| e == crate::foto_sfondo::ID),
+            a => a == p,
+        })
     }
 
     /// A ogni giro: se la pagina ha finito di ridurre la foto la si salva e la si mostra (se
@@ -122,6 +127,15 @@ impl Core {
             return None;
         }
         if self.foto_in_arrivo.is_none() {
+            // la cartella che all'avvio non c'era (un disco esterno, una cartella di rete montata
+            // dopo): si riprova ogni tanto, se no le foto non cambiavano più fino al riavvio
+            if self.foto_cartella.is_none() && !self.cfg.foto_cartella.is_empty() && std::time::Instant::now() >= self.foto_cambio {
+                self.foto_cartella = crate::foto_sfondo::Cartella::apri(std::path::Path::new(&self.cfg.foto_cartella));
+                match &self.foto_cartella {
+                    Some(c) => zoo_log!("la tua foto: la cartella {} adesso c'è ({} immagini)", c.dir.display(), c.quante()),
+                    None => self.foto_cambio = std::time::Instant::now() + RIPROVA_CARTELLA,
+                }
+            }
             // la cartella: la prossima foto, solo se La tua foto si può vedere
             let ora = self.foto_cartella.is_some() && std::time::Instant::now() >= self.foto_cambio;
             if ora && self.foto_visibile() && webview.is_some() {

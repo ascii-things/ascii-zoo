@@ -44,10 +44,11 @@ impl Core {
             anteprima: None,
         };
         // la cartella delle foto: se c'è ancora, si riparte da lì (la foto di adesso resta finché
-        // non è ora di cambiarla); se è sparita resta l'ultima foto
+        // non è ora di cambiarla); se non c'è resta l'ultima foto, e la si cerca di nuovo ogni tanto
         if !core.cfg.foto_cartella.is_empty() {
             core.foto_cartella = crate::foto_sfondo::Cartella::apri(std::path::Path::new(&core.cfg.foto_cartella));
-            core.foto_cambio = std::time::Instant::now() + core.ogni_foto();
+            let tra = if core.foto_cartella.is_some() { core.ogni_foto() } else { super::tua_foto::RIPROVA_CARTELLA };
+            core.foto_cambio = std::time::Instant::now() + tra;
         }
         core.orologio_al_salvaschermo();
         core.mostra_aggiornamento();

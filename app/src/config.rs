@@ -294,14 +294,41 @@ fn paesaggi_fino_alla_09() -> u32 {
 
 impl Config {
     pub fn load() -> Self {
-        Self::da_json(&std::fs::read_to_string(path()).unwrap_or_default())
+        let p = path();
+        let testo = match std::fs::read(&p) {
+            Ok(b) => String::from_utf8_lossy(&b).into_owned(),
+            Err(_) => String::new(),
+        };
+        // un file che non si legge tutto: se ne tiene una copia, prima che il prossimo
+        // salvataggio lo riscriva senza quello che non si è capito
+        if !testo.trim().is_empty() && serde_json::from_str::<Self>(testo.trim_start_matches('\u{feff}')).is_err() {
+            let copia = p.with_extension("json.rotto");
+            let _ = std::fs::copy(&p, &copia);
+            crate::shared::zoo_log!("impostazioni: config.json ha qualcosa che non va, copia in {}", copia.display());
+        }
+        Self::da_json(&testo)
+    }
+
+    /// Le impostazioni di un file con qualche valore sbagliato (scritto a mano, o da un'altra
+    /// versione): si tengono tutte quelle buone, e solo le altre tornano di serie
+    fn recupera(testo: &str) -> Self {
+        let mut buone = serde_json::Map::new();
+        if let Ok(serde_json::Value::Object(tutte)) = serde_json::from_str(testo) {
+            for (k, v) in tutte {
+                let sola = serde_json::Value::Object([(k.clone(), v.clone())].into_iter().collect());
+                if serde_json::from_value::<Self>(sola).is_ok() {
+                    buone.insert(k, v);
+                }
+            }
+        }
+        serde_json::from_value(serde_json::Value::Object(buone)).unwrap_or_default()
     }
 
     /// le impostazioni scritte in config.json; quelle di serie se il file non si legge
     fn da_json(testo: &str) -> Self {
         // un file salvato con il BOM (es. da Blocco note) non deve azzerare tutto
         let testo = testo.trim_start_matches('\u{feff}');
-        let mut cfg: Self = serde_json::from_str(testo).unwrap_or_default();
+        let mut cfg: Self = serde_json::from_str(testo).unwrap_or_else(|_| Self::recupera(testo));
         // "Gli animali notano il puntatore" (dalla 0.12): chi aveva spento "Clic sul desktop"
         // (anche per non avere l'hook del mouse su Windows) lo trova spento anche lui
         let ha_puntatore = serde_json::from_str::<serde_json::Value>(testo).is_ok_and(|v| v.get("puntatore").is_some());
@@ -337,14 +364,37 @@ impl Config {
     }
 
     pub fn save(&self) {
-        let p = path();
-        if let Some(dir) = p.parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
-        if let Ok(s) = serde_json::to_string_pretty(self) {
-            let _ = std::fs::write(p, s);
+        let Ok(s) = serde_json::to_string_pretty(self) else { return };
+        if let Err(e) = scrivi_intero(&path(), s.as_bytes()) {
+            crate::shared::zoo_log!("impostazioni non salvate: {e}");
         }
     }
+}
+
+/// Scrive un file tutto o niente: prima uno nuovo accanto, poi al posto di quello vecchio. Se
+/// il PC si spegne a metà resta quello di prima, non un file tronco (che all'avvio dopo
+/// valeva come "nessuna impostazione")
+fn scrivi_intero(p: &std::path::Path, dati: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    // un collegamento (es. le impostazioni in una cartella di dotfiles) resta un collegamento
+    let p = std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+    if let Some(dir) = p.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let nuovo = p.with_extension("json.nuovo");
+    let scritto = (|| {
+        let mut f = std::fs::File::create(&nuovo)?;
+        f.write_all(dati)?;
+        f.sync_all()?;
+        drop(f);
+        std::fs::rename(&nuovo, &p)
+    })();
+    // Windows non rinomina sopra un file tenuto aperto (antivirus, copie di sicurezza), e una
+    // cartella può non lasciar creare file nuovi: allora come prima, sul posto
+    scritto.or_else(|_| {
+        let _ = std::fs::remove_file(&nuovo);
+        std::fs::write(&p, dati)
+    })
 }
 
 /// Avvio con Windows: due modi insieme, tutti e due con `--accesso`.
@@ -745,6 +795,37 @@ mod prove {
         // scritto da una versione più nuova (più animali di questa): non si tocca
         let cfg = Config::da_json(r#"{"animale": 30, "animali_di_serie": 99, "paesaggi_di_serie": 6}"#);
         assert_eq!(cfg.animale, 30);
+    }
+
+    /// un valore sbagliato non azzera gli altri; un file tronco sì (non è più JSON)
+    #[test]
+    fn valori_sbagliati() {
+        let cfg = Config::da_json(r#"{"fotogrammi": "tanti", "tema": "chiaro", "nota": "ciao", "neve_feste": false, "boh": 1}"#);
+        assert_eq!((cfg.fotogrammi, cfg.tema.as_str(), cfg.nota.as_str(), cfg.neve_feste), (30, "chiaro", "ciao", false));
+        assert_eq!(Config::da_json(r#"{"tema": "chiaro", "no"#).tema, "scuro");
+        assert_eq!(Config::da_json("[1, 2]").tema, "scuro");
+        // anche le posizioni di una versione vecchia si spostano come sempre
+        let buona = Config::da_json(r#"{"animale": 10}"#);
+        assert_eq!(Config::da_json(r#"{"animale": 10, "tema": 3}"#).animale, buona.animale);
+    }
+
+    #[test]
+    fn scritto_tutto_o_niente() {
+        let dir = std::env::temp_dir().join(format!("ascii-zoo-prova-{}", std::process::id()));
+        let p = dir.join("sotto").join("config.json");
+        scrivi_intero(&p, b"uno").unwrap();
+        scrivi_intero(&p, b"due").unwrap();
+        assert_eq!(std::fs::read(&p).unwrap(), b"due");
+        assert_eq!(std::fs::read_dir(p.parent().unwrap()).unwrap().count(), 1, "il file nuovo non resta lì");
+        #[cfg(unix)]
+        {
+            let link = dir.join("config.json");
+            std::os::unix::fs::symlink(&p, &link).unwrap();
+            scrivi_intero(&link, b"tre").unwrap();
+            assert!(std::fs::symlink_metadata(&link).unwrap().is_symlink());
+            assert_eq!(std::fs::read(&p).unwrap(), b"tre");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
