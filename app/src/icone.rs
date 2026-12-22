@@ -379,7 +379,7 @@ mod prove {
         assert_eq!(per_voce("Sfondo"), Some("sfondo"));
         assert_eq!(per_voce("Pomodoro"), Some("pomodoro"));
         assert_eq!(per_voce("È uscita la versione 0.13.0: scaricala…"), Some("aggiornamento"));
-        assert_eq!(per_voce("Neve durante le feste (1/12 – 6/1)"), None);
+        assert_eq!(per_voce("Neve e feste (1/12 – 6/1)"), None);
     }
 
     /// ICONE=cartella cargo test -- --ignored icone_su_file: ogni icona in RGBA grezzo, da

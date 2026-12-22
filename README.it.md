@@ -75,7 +75,14 @@ Sono scritti come le [scene tue](#scene-tue): anche loro si trovano come file in
 
 **Una cartella di foto.** Con **La tua foto** > **Scegli una cartella di foto…** le immagini della cartella arrivano a turno, in ordine sparso, ogni 5, 15 (di serie) o 30 minuti, ogni ora o ogni giorno (**Cambia foto**); **Foto successiva** passa subito alla prossima. Un file che non si apre si salta senza avvisi; le foto aggiunte alla cartella entrano al giro dopo. Cambia foto solo quando La tua foto può vedersi (è lo sfondo, o è in rotazione), e la nuova prende il posto della vecchia senza cambiare lo sfondo scelto. Scegliendo una foto sola la cartella non si usa più; se la cartella sparisce resta l'ultima foto.
 
-**Neve durante le feste.** Dal 1° dicembre al 6 gennaio un po' di neve cade su tutti gli sfondi, davanti a tutto ma dietro le parti più luminose degli animali (non sott'acqua con le meduse, non sotto la pioggia e non nel paesaggio Inverno, che ha la sua). Si spegne con **Neve durante le feste**, nella finestra delle impostazioni (**Aspetto**).
+**Neve e feste.** Dal 1° dicembre al 6 gennaio un po' di neve cade su tutti gli sfondi, davanti a tutto ma dietro le parti più luminose degli animali (non sott'acqua con le meduse, non sotto la pioggia e non nel paesaggio Inverno, che ha la sua). E nei giorni giusti c'è dell'altro:
+
+- dall'8 dicembre al 6 gennaio le luci colorate, sugli abeti di **Inverno** e tra i lampioni di **Città di notte**;
+- dalle 17 della vigilia e per tutto Natale ogni tanto passa la slitta con le renne, dalle 17 del 5 gennaio e il 6 la Befana sulla scopa (la slitta non passa su Meduse, Gatti e Topi);
+- nell'ultimo minuto dell'anno, sotto l'orologio, il conto alla rovescia; a mezzanotte un quarto d'ora di fuochi d'artificio;
+- accanto alla data, "Buon Natale" il 25 dicembre e "Buon anno" il 1° gennaio.
+
+Vale l'ora di ogni schermo (con il suo fuso, se ne ha uno); gli auguri e il conto alla rovescia si vedono se l'orologio mostra la data. Si spegne tutto insieme con **Neve e feste**, nella finestra delle impostazioni (**Aspetto**). Per vederle in un altro momento, nel browser: `wallpaper/index.html?data=2026-12-31T23:59:30`.
 
 ## I widget
 
@@ -192,7 +199,7 @@ ascii-zoo/
 │   ├── src/                 i pezzi di index.html: motore/, animali/ (x.js e x.scena.js), paesaggi/, pagina/
 │   ├── unisci.sh            rimette insieme i pezzi in index.html e nella copia dell'app
 │   ├── LivelyInfo.json      descrizione del pacchetto per Lively
-│   ├── LivelyProperties.json  impostazioni in Lively (orologio al centro, neve durante le feste, tema)
+│   ├── LivelyProperties.json  impostazioni in Lively (orologio al centro, neve e feste, tema)
 │   └── thumbnail.jpg        miniatura nella libreria di Lively
 ├── app/                     programma in Rust per Windows, macOS e Linux
 │   ├── src/                 finestre dietro le icone, menu, nomi, rotazione, pause
@@ -226,7 +233,7 @@ La cartella `app/` contiene un programma che mette lo sfondo dietro le icone su 
 - **Aspetto**: tema scuro, chiaro oppure come il sistema (vedi [Tema chiaro e scuro](#tema-chiaro-e-scuro)), fotogrammi al secondo e gli animali:
   - **Clic sul desktop agli animali**: un clic in una zona vuota del desktop dà da mangiare alle koi e alle anatre, fa uscire un topo per i gatti, dà il formaggio ai topi o fa scappare gli altri animali, come nel browser;
   - **Gli animali notano il puntatore**: quando il puntatore si muove sul desktop farfalle, libellule, api, meduse, koi, anatre, cani e gatti gli vanno dietro (senza finirci sopra), uccellini, rane, granchi, aironi, topi e cavalli scappano; fermo da qualche secondo non interessa più. Su Windows, macOS e Linux con Hyprland, sway e simili (su GNOME non ancora). Nel browser funziona sempre;
-  - le koi nello stagno quando il PC è in carica e la neve delle feste;
+  - le koi nello stagno quando il PC è in carica e la neve e le feste;
 - **Sistema**: le pause (a batteria, con app a schermo intero, quando le finestre coprono il desktop; le stesse anche su macOS e Linux), l'avvio con Windows, gli avvisi delle versioni nuove, **Salva una foto dello sfondo** (un PNG per schermo, vedi [Foto dello sfondo](#foto-dello-sfondo)), **Ricarica sfondo**, **Esci** e lo **Screensaver**: la scena (stelle, pioggia e lampi, falò, aurora, gioco della vita, mare di notte, inverno, oppure tutte una dopo l'altra), **Prova adesso** e **Attiva come screensaver…**, che apre le impostazioni dello screensaver di Windows con ASCII Zoo già scelto (lì decidi dopo quanto parte). Lo screensaver è lo stesso exe, copiato come `%LOCALAPPDATA%\AsciiZoo\ascii-zoo.scr`, con un motore nativo senza WebView (cartella [`dreams/`](dreams/)).
 
 Il menu del clic destro lo disegna ASCII Zoo: fondo scuro o chiaro come le app di Windows (Impostazioni > Personalizzazione > Colori > Modalità app) e un'icona colorata accanto a ogni voce (con `ASCII_ZOO_MENU_CLASSICO=1` torna quello di sistema).
