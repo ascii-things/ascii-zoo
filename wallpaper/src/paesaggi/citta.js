@@ -235,6 +235,16 @@
         // la luce in terra, di notte
         if (notte > 0.2) for (var lx2 = x - 2; lx2 <= x + 2; lx2++) put(lx2, terra + 1, 0.3 - 0.05 * Math.abs(lx2 - x), C + 13, A * notte);
       }
+      // le feste: un filo di luci da un lampione all'altro
+      var luci = w.luci && w.luci();
+      if (luci) {
+        for (x = 8; x < W; x++) {
+          var fra = (x - 6) % 16;
+          if (fra === 0 || fra % 2) continue;
+          var giu2 = Math.round(2 * (1 - Math.pow(fra / 8 - 1, 2))), acc2 = Math.sin(t * 1.8 + x * 1.3) > -0.4;
+          put(x, terra - 5 + giu2, acc2 ? 0.95 : 0.3, luci[(x >> 1) % 5], A * (acc2 ? 1 : 0.6), true);
+        }
+      }
       // le auto: a destra con i fari bianchi (davanti) nella corsia di sotto, a sinistra con le
       // luci rosse (dietro) in quella di sopra
       for (k = 0; k < s.auto.length; k++) {

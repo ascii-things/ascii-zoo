@@ -135,6 +135,7 @@
   Zoo.prototype.coloriInUso = function () {
     var usa = new Uint8Array(PALETTE.length), specie = [this.species, this.sceneSp], i, k;
     for (i = 0; i < 5; i++) usa[i] = 1;
+    if (this.festa && (this.festa.luci || this.festa.passa || this.festa.fuochi)) for (i = FESTA0; i < FESTA1; i++) usa[i] = 1;
     for (i = 0; i < this.creatures.length; i++) specie.push(this.creatures[i].kind);
     if (this.sceneSp && this.sceneSp.ospiti) this.sceneSp.ospiti.forEach(function (id) { specie.push(byId(id)); });
     for (k = 0; k < specie.length; k++) {
@@ -292,7 +293,7 @@
   // al punto più alto lì: con l'equazione del tempo, come in sole() di Giorno e notte); se no
   // quella del PC
   Zoo.prototype.oraCielo = function () {
-    var f = this.oraFinta, d = new Date();
+    var f = this.oraFinta, d = this.adesso();
     if (f === 'veloce') return new Date(d.getTime() + (d.getTime() % 120000) * 719);
     var m = /^(\d{1,2}):(\d{2})$/.exec(f || '');
     if (m && this.postoScelto) {
@@ -389,5 +390,6 @@
     this.sceneSp = this.species && this.species.under ? this.species : null;
     this.sceneA = this.sceneSp ? 1 : 0;
     this.neveA = this.neveVuole() ? 1 : 0;
+    this.leggiFesta();
   };
 

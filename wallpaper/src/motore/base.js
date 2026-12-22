@@ -15,6 +15,12 @@
   // i colori dell'orologio che si possono scegliere (2 = bianco, quello di sempre; "animale" =
   // il colore del pallino della specie): vanno nella tavolozza dopo quelli comuni
   var CIFRE = { bianco: 2, ambra: PALETTE.push('#ffc66e') - 1, verde: PALETTE.push('#86f2a6') - 1, azzurro: PALETTE.push('#8fd3ff') - 1 };
+  // i colori delle feste (vedi feste.js), per lettera dei disegni: rosso, bianco, marrone, oro,
+  // pelle, viola, grigio; e quelli delle luci e dei fuochi
+  var FESTA0 = PALETTE.length, FESTE = {};
+  [['r', '#ff4d4d'], ['w', '#fff6ea'], ['m', '#c08a52'], ['o', '#ffd257'], ['p', '#ffc9a3'], ['v', '#a884e8'], ['g', '#d8b56a'],
+   ['V', '#5fe08a'], ['a', '#6fb8ff'], ['f', '#ff8ad0']].forEach(function (c) { FESTE[c[0]] = PALETTE.push(c[1]) - 1; });
+  var FESTA1 = PALETTE.length, LUCI = [FESTE.r, FESTE.o, FESTE.V, FESTE.a, FESTE.f, FESTE.w];
   // Orologio a puntini (stile "pixel"): le cifre su una griglia 5×7, una riga per stringa
   var PIXEL = [
     ['01110', '10001', '10011', '10101', '11001', '10001', '01110'],

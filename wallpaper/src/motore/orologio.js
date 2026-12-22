@@ -42,10 +42,13 @@
     C.cy = (b.y0 + b.y1) / 2;
   };
 
-  // la riga sotto l'ora: la sveglia che suona, se no la data (o la città), se c'è
+  // la riga sotto l'ora: la sveglia che suona, se no la data (o la città), se c'è, con gli auguri
   Zoo.prototype.rigaSotto = function () {
     if (this.svegliaFino) return this.svegliaStr;
-    return this.clock && this.clock.data ? this.dateStr : '';
+    if (!this.clock || !this.clock.data) return '';
+    // l'ultimo minuto dell'anno il conto alla rovescia, a Natale e Capodanno gli auguri (feste.js)
+    if (!this.festaTesto || !this.clockOpz.data) return this.dateStr;
+    return this.festaSolo ? this.festaTesto : this.dateStr + ' · ' + this.festaTesto;
   };
 
   // La sveglia (dal programma): per `secondi` le cifre lampeggiano, dall'orologio partono onde
@@ -80,7 +83,7 @@
 
   // legge l'ora (nel fuso dello schermo, se ne ha uno); true se il minuto è cambiato
   Zoo.prototype.readClock = function () {
-    var d = new Date(), o = this.clockOpz, z = o.fuso ? formatoFuso(o.fuso) : null, giorno = d, hh = d.getHours(), mm = d.getMinutes();
+    var d = this.adesso(), o = this.clockOpz, z = o.fuso ? formatoFuso(o.fuso) : null, giorno = d, hh = d.getHours(), mm = d.getMinutes();
     if (z) {
       var p = {};
       z.formatToParts(d).forEach(function (x) { p[x.type] = x.value; });

@@ -52,6 +52,9 @@
       alberi.sort(function (a, b) { return a.base - b.base; });
       for (k = 0; k < alberi.length; k++) this.abete(alberi[k], celle);
       this.baitaCelle(w, s, celle);
+      // le luci delle feste: sui rami degli abeti vicini, a festoni in diagonale, e una stella in cima
+      s.luci = []; s.punte = [];
+      for (k = 0; k < alberi.length; k++) if (!alberi[k].lontano) this.luciAbete(alberi[k], s);
       // la neve per terra: la superficie, e sotto una grana che va scurendo
       for (i = 0; i < W; i++) {
         var t0 = Math.floor(terra[i]);
@@ -87,6 +90,15 @@
         prima = hw;
       }
       for (j = 0; j < tronco; j++) celle.push(Math.floor(a.x), Math.floor(a.base - tronco + j), 0.4, 13, al);
+    },
+    luciAbete: function (a, s) {
+      var h = a.h, tronco = Math.max(1, Math.round(h * 0.1)), lw = h * 0.36;
+      for (var j = 2; j < h - tronco; j++) {
+        var u = j / (h - tronco), p = Math.min(2, Math.floor(u * 3)), q = u * 3 - p;
+        var hw = lw * (0.25 + 0.75 * (p + 1) / 3) * (0.35 + 0.65 * q) - 0.3, y = Math.floor(a.base - h + j);
+        for (var i = Math.ceil(a.x - hw); i <= a.x + hw - 0.5; i++) if ((i - Math.floor(a.x) + j * 2 + 700) % 7 === 0) s.luci.push(i, y);
+      }
+      s.punte.push(Math.floor(a.x), Math.floor(a.base - h) - 1);
     },
     // la baita: pareti di assi, il tetto spiovente coperto di neve, la finestra, il camino
     baitaCelle: function (w, s, celle) {
@@ -185,6 +197,15 @@
         w.put(s.stelle[k], s.stelle[k + 1], 0.1, C + 10, A * l);
       }
       drawCells(w, s.fissi, C, A);
+      var luci = w.luci && w.luci();
+      if (luci) {
+        // ogni luce si accende e si spegne per conto suo
+        for (k = 0; k < s.luci.length; k += 2) {
+          var on = Math.sin(t * 2.1 + hash2(s.luci[k], s.luci[k + 1]) * TAU) > -0.35;
+          w.put(s.luci[k], s.luci[k + 1], on ? 0.95 : 0.3, luci[(k / 2) % 5], A * (on ? 1 : 0.6), true);
+        }
+        for (k = 0; k < s.punte.length; k += 2) w.put(s.punte[k], s.punte[k + 1], 0.9 + 0.1 * Math.sin(t * 2 + k), luci[1], A, true);
+      }
       // la finestra accesa, che tremola un poco (il fuoco dentro)
       var fi = s.baita.fin, luce = 0.85 + 0.15 * Math.round(Math.sin(t * 3.1) * Math.sin(t * 1.7 + 1) * 2) / 2;
       for (var j = 0; j < fi.h; j++) for (var i = 0; i < fi.w; i++) w.put(fi.x + i, fi.y + j, 0.75, C + 7, A * luce, true);

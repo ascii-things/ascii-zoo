@@ -77,6 +77,7 @@
     var ss = this.sceneSp;
     if (ss && this.sceneA > 0 && ss.tick) ss.tick(this, dt, t, this.sceneData(ss));
     this.neveFeste(dt);
+    this.passoFeste(dt);
   };
 
   // stato della scenografia di una specie, rifatto se cambia la griglia
@@ -214,6 +215,7 @@
       this.put(Math.floor(f.x), Math.floor(f.y), 0.6, 1, fa);
     }
     if (scn && scn.over) scn.over(this, this.t, this.sceneA, sd);
+    this.disegnaFeste();
     this.disegnaNeve();
 
     // Sul canvas si ridisegnano solo le celle cambiate dal fotogramma prima

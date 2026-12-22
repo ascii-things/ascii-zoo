@@ -320,6 +320,12 @@ h1 {
   // i colori dell'orologio che si possono scegliere (2 = bianco, quello di sempre; "animale" =
   // il colore del pallino della specie): vanno nella tavolozza dopo quelli comuni
   var CIFRE = { bianco: 2, ambra: PALETTE.push('#ffc66e') - 1, verde: PALETTE.push('#86f2a6') - 1, azzurro: PALETTE.push('#8fd3ff') - 1 };
+  // i colori delle feste (vedi feste.js), per lettera dei disegni: rosso, bianco, marrone, oro,
+  // pelle, viola, grigio; e quelli delle luci e dei fuochi
+  var FESTA0 = PALETTE.length, FESTE = {};
+  [['r', '#ff4d4d'], ['w', '#fff6ea'], ['m', '#c08a52'], ['o', '#ffd257'], ['p', '#ffc9a3'], ['v', '#a884e8'], ['g', '#d8b56a'],
+   ['V', '#5fe08a'], ['a', '#6fb8ff'], ['f', '#ff8ad0']].forEach(function (c) { FESTE[c[0]] = PALETTE.push(c[1]) - 1; });
+  var FESTA1 = PALETTE.length, LUCI = [FESTE.r, FESTE.o, FESTE.V, FESTE.a, FESTE.f, FESTE.w];
   // Orologio a puntini (stile "pixel"): le cifre su una griglia 5×7, una riga per stringa
   var PIXEL = [
     ['01110', '10001', '10011', '10101', '11001', '10001', '01110'],
@@ -4156,6 +4162,9 @@ h1 {
       alberi.sort(function (a, b) { return a.base - b.base; });
       for (k = 0; k < alberi.length; k++) this.abete(alberi[k], celle);
       this.baitaCelle(w, s, celle);
+      // le luci delle feste: sui rami degli abeti vicini, a festoni in diagonale, e una stella in cima
+      s.luci = []; s.punte = [];
+      for (k = 0; k < alberi.length; k++) if (!alberi[k].lontano) this.luciAbete(alberi[k], s);
       // la neve per terra: la superficie, e sotto una grana che va scurendo
       for (i = 0; i < W; i++) {
         var t0 = Math.floor(terra[i]);
@@ -4191,6 +4200,15 @@ h1 {
         prima = hw;
       }
       for (j = 0; j < tronco; j++) celle.push(Math.floor(a.x), Math.floor(a.base - tronco + j), 0.4, 13, al);
+    },
+    luciAbete: function (a, s) {
+      var h = a.h, tronco = Math.max(1, Math.round(h * 0.1)), lw = h * 0.36;
+      for (var j = 2; j < h - tronco; j++) {
+        var u = j / (h - tronco), p = Math.min(2, Math.floor(u * 3)), q = u * 3 - p;
+        var hw = lw * (0.25 + 0.75 * (p + 1) / 3) * (0.35 + 0.65 * q) - 0.3, y = Math.floor(a.base - h + j);
+        for (var i = Math.ceil(a.x - hw); i <= a.x + hw - 0.5; i++) if ((i - Math.floor(a.x) + j * 2 + 700) % 7 === 0) s.luci.push(i, y);
+      }
+      s.punte.push(Math.floor(a.x), Math.floor(a.base - h) - 1);
     },
     // la baita: pareti di assi, il tetto spiovente coperto di neve, la finestra, il camino
     baitaCelle: function (w, s, celle) {
@@ -4289,6 +4307,15 @@ h1 {
         w.put(s.stelle[k], s.stelle[k + 1], 0.1, C + 10, A * l);
       }
       drawCells(w, s.fissi, C, A);
+      var luci = w.luci && w.luci();
+      if (luci) {
+        // ogni luce si accende e si spegne per conto suo
+        for (k = 0; k < s.luci.length; k += 2) {
+          var on = Math.sin(t * 2.1 + hash2(s.luci[k], s.luci[k + 1]) * TAU) > -0.35;
+          w.put(s.luci[k], s.luci[k + 1], on ? 0.95 : 0.3, luci[(k / 2) % 5], A * (on ? 1 : 0.6), true);
+        }
+        for (k = 0; k < s.punte.length; k += 2) w.put(s.punte[k], s.punte[k + 1], 0.9 + 0.1 * Math.sin(t * 2 + k), luci[1], A, true);
+      }
       // la finestra accesa, che tremola un poco (il fuoco dentro)
       var fi = s.baita.fin, luce = 0.85 + 0.15 * Math.round(Math.sin(t * 3.1) * Math.sin(t * 1.7 + 1) * 2) / 2;
       for (var j = 0; j < fi.h; j++) for (var i = 0; i < fi.w; i++) w.put(fi.x + i, fi.y + j, 0.75, C + 7, A * luce, true);
@@ -5116,6 +5143,16 @@ h1 {
         // la luce in terra, di notte
         if (notte > 0.2) for (var lx2 = x - 2; lx2 <= x + 2; lx2++) put(lx2, terra + 1, 0.3 - 0.05 * Math.abs(lx2 - x), C + 13, A * notte);
       }
+      // le feste: un filo di luci da un lampione all'altro
+      var luci = w.luci && w.luci();
+      if (luci) {
+        for (x = 8; x < W; x++) {
+          var fra = (x - 6) % 16;
+          if (fra === 0 || fra % 2) continue;
+          var giu2 = Math.round(2 * (1 - Math.pow(fra / 8 - 1, 2))), acc2 = Math.sin(t * 1.8 + x * 1.3) > -0.4;
+          put(x, terra - 5 + giu2, acc2 ? 0.95 : 0.3, luci[(x >> 1) % 5], A * (acc2 ? 1 : 0.6), true);
+        }
+      }
       // le auto: a destra con i fari bianchi (davanti) nella corsia di sotto, a sinistra con le
       // luci rosse (dietro) in quella di sopra
       for (k = 0; k < s.auto.length; k++) {
@@ -5462,6 +5499,7 @@ h1 {
   Zoo.prototype.coloriInUso = function () {
     var usa = new Uint8Array(PALETTE.length), specie = [this.species, this.sceneSp], i, k;
     for (i = 0; i < 5; i++) usa[i] = 1;
+    if (this.festa && (this.festa.luci || this.festa.passa || this.festa.fuochi)) for (i = FESTA0; i < FESTA1; i++) usa[i] = 1;
     for (i = 0; i < this.creatures.length; i++) specie.push(this.creatures[i].kind);
     if (this.sceneSp && this.sceneSp.ospiti) this.sceneSp.ospiti.forEach(function (id) { specie.push(byId(id)); });
     for (k = 0; k < specie.length; k++) {
@@ -5619,7 +5657,7 @@ h1 {
   // al punto più alto lì: con l'equazione del tempo, come in sole() di Giorno e notte); se no
   // quella del PC
   Zoo.prototype.oraCielo = function () {
-    var f = this.oraFinta, d = new Date();
+    var f = this.oraFinta, d = this.adesso();
     if (f === 'veloce') return new Date(d.getTime() + (d.getTime() % 120000) * 719);
     var m = /^(\d{1,2}):(\d{2})$/.exec(f || '');
     if (m && this.postoScelto) {
@@ -5716,15 +5754,16 @@ h1 {
     this.sceneSp = this.species && this.species.under ? this.species : null;
     this.sceneA = this.sceneSp ? 1 : 0;
     this.neveA = this.neveVuole() ? 1 : 0;
+    this.leggiFesta();
   };
 
   /* Neve delle feste: dal 1° dicembre al 6 gennaio un po' di neve cade su tutti gli sfondi,
      davanti a tutto ma dietro le parti più luminose degli animali (put la scarta dove c'è già
      qualcosa di più acceso). Non sugli sfondi dove non ha senso: sott'acqua, sotto la pioggia,
-     nel paesaggio Inverno e nella scena di esempio neve.js, che hanno la loro. Si spegne dal menu ("Neve durante le feste"). */
+     nel paesaggio Inverno e nella scena di esempio neve.js, che hanno la loro. Si spegne dalla finestra
+     Impostazioni… ("Neve e feste"), con il resto delle feste (feste.js). */
   var SENZA_NEVE = { meduse: 1, pioggia: 1, inverno: 1, neve: 1 };
-  function festeOggi() {
-    var d = new Date();
+  function festeOggi(d) {
     return d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() <= 6);
   }
   Zoo.prototype.neveVuole = function () {
@@ -5733,7 +5772,7 @@ h1 {
     if (this.neveOpz === 'sempre') return true;
     // la data si guarda una volta al minuto
     var t = Date.now();
-    if (!(t < this.neveOra)) { this.neveOra = t + 60000; this.neveOggi = festeOggi(); }
+    if (!(t < this.neveOra)) { this.neveOra = t + 60000; this.neveOggi = festeOggi(this.adesso()); }
     return this.neveOggi;
   };
   Zoo.prototype.neveFiocco = function (y) {
@@ -5766,6 +5805,177 @@ h1 {
       var p = f[k];
       if (p.y >= 0) this.put(Math.floor(p.x), Math.floor(p.y), p.z ? 0.75 : 0.3, 4, A * (p.z ? 0.8 : 0.5));
     }
+  };
+
+  /* Le feste, oltre alla neve (neve.js): dall'8 dicembre al 6 gennaio le luci sugli abeti di
+     Inverno e in Città di notte; dalle 17 della vigilia a tutto Natale ogni pochi minuti passa
+     la slitta di Babbo Natale, dalle 17 del 5 gennaio a tutto il 6 la Befana; l'ultimo minuto
+     dell'anno il conto alla rovescia sotto l'ora, poi un quarto d'ora di fuochi d'artificio.
+     Vale la data dello schermo: con un altro fuso orario Capodanno arriva quando arriva là.
+     Si spengono con la neve ("Neve e feste"). Per le prove: index.html?data=2026-12-31T23:59:30 */
+
+  // l'ora di adesso; per le prove spostata di `scarto` millisecondi (?data=…)
+  Zoo.prototype.adesso = function () { return new Date(Date.now() + (this.scarto || 0)); };
+
+  // i disegni: una lettera per cella, il colore in FESTE. Guardano a destra
+  var RENNA = [
+    ['.....m.m', '......mm', '......mmr', '.mmmmmm..', '..mmmmm..', '..m...m..', '.m.....m.'],
+    ['.....m.m', '......mm', '......mmr', '.mmmmmm..', '..mmmmm..', '...m.m...', '...m.m...']
+  ];
+  var SLITTA = [
+    '.......rrr....',
+    '......wrrrr...',
+    '.oo.....pp....',
+    'oooo....ww....',
+    'ovvo...rrrr...',
+    'rooo..rrrrwpoo',
+    'rrrrrrrrrrrr.r',
+    '.rrrrrrrrrrrrr',
+    '..rrrrrrrrrrr.',
+    '...o......o..o',
+    '.oooooooooooo.'
+  ];
+  var BEFANA = [
+    '.........vvv.....',
+    '........vvvvv....',
+    '........vpppp....',
+    '.oo.....rrpp.....',
+    'oooo...rrrrr.....',
+    'ommo..vvvvvppp...',
+    'ooo...vvvvvv.....',
+    'g.g..vvvvvvvv....',
+    'ggggmmmmmmmmmmmmm',
+    'ggg....vv..mm....',
+    'g.g..............'
+  ];
+  // dove passerebbero in casa o sott'acqua
+  var SENZA_SLITTA = { meduse: 1, gatti: 1, topi: 1 };
+
+  // Che festa è alla data d: { luci, passa: 'slitta' | 'befana' | '', conto: secondi all'anno
+  // nuovo (0 = niente), fuochi: quanti al secondo, augurio }
+  function festaDi(d) {
+    var g = (d.getMonth() + 1) * 100 + d.getDate(), h = d.getHours(), m = d.getMinutes();
+    var f = { luci: g >= 1208 || g <= 106, passa: '', conto: 0, fuochi: 0, augurio: '' };
+    if ((g === 1224 && h >= 17) || g === 1225) f.passa = 'slitta';
+    if ((g === 105 && h >= 17) || g === 106) f.passa = 'befana';
+    if (g === 1225) f.augurio = 'BUON NATALE';
+    if (g === 101) f.augurio = 'BUON ANNO';
+    if (g === 1231 && h === 23 && m === 59) f.conto = 60 - d.getSeconds();
+    if (g === 101 && h === 0 && m < 15) f.fuochi = m < 2 ? 1.8 : m < 10 ? 0.7 : 0.25;
+    return f;
+  }
+  // la data di questo schermo: quella del suo fuso orario, se ne ha uno
+  Zoo.prototype.dataSchermo = function () {
+    var d = this.adesso(), z = this.clockOpz.fuso ? formatoFuso(this.clockOpz.fuso) : null, p = {};
+    if (!z) return d;
+    z.formatToParts(d).forEach(function (x) { p[x.type] = x.value; });
+    return new Date(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute, d.getSeconds());
+  };
+  // le luci delle feste: i loro colori nella tavolozza (assoluti), o null se non è il momento
+  Zoo.prototype.luci = function () { return this.festa && this.festa.luci ? LUCI : null; };
+
+  // la festa di adesso, riletta quando cambia il secondo
+  Zoo.prototype.leggiFesta = function () {
+    var sec = Math.floor(this.adesso().getTime() / 1000);
+    if (sec === this.festaSec && this.neveOpz === this.festaOpz) return;
+    this.festaSec = sec;
+    this.festaOpz = this.neveOpz;
+    var f = this.neveOpz ? festaDi(this.dataSchermo()) : null, testo = '', anno;
+    if (f && this.neveOpz === 'sempre') f.luci = true;
+    this.festa = f;
+    if (f && f.conto) {
+      anno = this.dataSchermo().getFullYear() + 1;
+      testo = f.conto + (f.conto === 1 ? ' SECONDO AL ' : ' SECONDI AL ') + anno;
+    } else if (f) testo = f.augurio;
+    if (testo !== (this.festaTesto || '')) {
+      this.festaTesto = testo;
+      this.festaSolo = !!(f && f.conto); // il conto prende il posto della data, l'augurio la segue
+      if (this.clock) this.clockBox();
+    }
+  };
+
+  Zoo.prototype.passoFeste = function (dt) {
+    this.leggiFesta();
+    var f = this.festa, sp = this.species, k;
+    // chi passa in cielo: la prima volta dopo qualche secondo, poi ogni 2-5 minuti
+    var chi = f && sp && !SENZA_SLITTA[sp.base || sp.id] ? f.passa : '';
+    if (this.passa) {
+      var p = this.passa;
+      p.x += p.v * dt;
+      p.eta += dt;
+      if (p.v > 0 ? p.x > this.cols + 2 : p.x + p.largo < -2) this.passa = null;
+    } else if (!chi) this.passaTra = 6;
+    else if ((this.passaTra = (this.passaTra === undefined ? 6 : this.passaTra) - dt) <= 0) {
+      var destra = this.rnd() < 0.5, largo = chi === 'slitta' ? 52 : 17;
+      // in alto; se l'orologio è lì, dietro le cifre (put scarta quello che è meno acceso)
+      this.passa = { chi: chi, largo: largo, x: destra ? -largo : this.cols, v: (destra ? 1 : -1) * (11 + 4 * this.rnd()),
+                     y: Math.round(this.rows * (0.07 + 0.1 * this.rnd())), eta: 0, f: this.rnd() * TAU };
+      this.passaTra = 120 + 180 * this.rnd();
+    }
+    // i fuochi d'artificio: un razzo che sale, poi le scintille
+    var fu = this.fuochi || (this.fuochi = []);
+    if (f && f.fuochi && fu.length < 9 && this.rnd() < f.fuochi * dt) {
+      fu.push({ x: this.cols * (0.06 + 0.88 * this.rnd()), y: this.rows * (0.1 + 0.3 * this.rnd()), eta: -0.9,
+                r: 7 + 7 * this.rnd(), c: Math.floor(this.rnd() * 6), c2: Math.floor(this.rnd() * 6), seme: Math.floor(this.rnd() * 1000) });
+    }
+    for (k = fu.length - 1; k >= 0; k--) if ((fu[k].eta += dt) > 2.4) fu.splice(k, 1);
+  };
+
+  // un disegno in (x, y); v < 0 = verso sinistra, specchiato
+  Zoo.prototype.timbro = function (righe, x, y, largo, v) {
+    for (var j = 0; j < righe.length; j++) {
+      for (var i = 0; i < righe[j].length; i++) {
+        var c = FESTE[righe[j].charAt(i)];
+        if (c) this.put(Math.floor(v > 0 ? x + i : x + largo - 1 - i), y + j, 0.8 + 0.1 * hash2(i, j), c, 1);
+      }
+    }
+  };
+  Zoo.prototype.disegnaPassa = function () {
+    var p = this.passa, k, verso = p.v > 0 ? 1 : -1, self = this;
+    // la x di un pezzo che comincia a `da` celle dalla coda ed è largo `l`
+    var dove = function (da, l) { return p.v > 0 ? p.x + da : p.x + p.largo - da - l; };
+    var su = function (da) { return Math.round(p.y + 1.6 * Math.sin(p.eta * 1.5 + p.f - da * 0.06)); };
+    // la polvere di stelle dietro
+    var coda = p.v > 0 ? p.x : p.x + p.largo;
+    for (k = 0; k < 26; k++) {
+      var via = k * 0.9 + 0.5, h = hash2(k, Math.floor(p.eta * 7));
+      if (h < 0.25 + k * 0.02) continue;
+      this.put(Math.floor(coda - verso * via), su(-via) + 7 + Math.floor((hash2(k * 7, 3) - 0.5) * (2 + k * 0.25)), 0.85 - k * 0.025, FESTE.o, 1 - k / 28);
+    }
+    if (p.chi === 'befana') { this.timbro(BEFANA, dove(0, 17), su(0), 17, p.v); return; }
+    this.timbro(SLITTA, dove(0, 14), su(0), 14, p.v);
+    // le redini e tre renne, l'ultima (la prima della fila) è quella col naso rosso
+    for (k = 0; k < 3; k++) {
+      var da = 18 + k * 12;
+      for (var i = da - 4; i < da + 1; i++) self.put(Math.floor(dove(i, 1)), su(i) + 5, 0.3, FESTE.o, 0.8);
+      var r = RENNA[Math.floor(p.eta * 5 + k * 0.5) % 2];
+      this.timbro(k === 2 ? r : r.map(function (s) { return s.replace('r', 'm'); }), dove(da, 9), su(da) + 2, 9, p.v);
+    }
+  };
+  Zoo.prototype.disegnaFuochi = function () {
+    for (var k = 0; k < this.fuochi.length; k++) {
+      var f = this.fuochi[k], e = f.eta, j;
+      if (e < 0) {
+        // il razzo sale dal basso e rallenta
+        var u = -e / 0.9, y = f.y + (this.rows - f.y) * u * u;
+        for (j = 0; j < 4; j++) this.put(Math.floor(f.x), Math.floor(y + j), 0.8 - 0.18 * j, FESTE.o, 1 - 0.2 * j);
+        continue;
+      }
+      var a = clamp((2.4 - e) / 1.3, 0, 1), apre = 1 - Math.pow(1 - Math.min(1, e / 1.1), 3), cade = e * e * 1.1;
+      if (e < 0.18) for (j = 0; j < 9; j++) this.put(Math.floor(f.x) + j % 3 - 1, Math.floor(f.y) + Math.floor(j / 3) - 1, 1, FESTE.w, 1);
+      for (var giro = 0; giro < 3; giro++) {
+        var n = [26, 18, 9][giro], r = f.r * [1, 0.66, 0.33][giro] * apre;
+        for (j = 0; j < n; j++) {
+          if (hash2(j + giro * 40, f.seme + Math.floor(e * 10)) > 0.3 + a) continue; // scintilla e si spegne
+          var an = (j + 0.6 * hash2(j, f.seme)) / n * TAU, rr = r * (0.88 + 0.2 * hash2(f.seme, j));
+          this.put(Math.floor(f.x + Math.cos(an) * rr), Math.floor(f.y + Math.sin(an) * rr + cade), 0.6 + 0.35 * a, LUCI[giro === 1 ? f.c2 : f.c], a);
+        }
+      }
+    }
+  };
+  Zoo.prototype.disegnaFeste = function () {
+    if (this.fuochi && this.fuochi.length) this.disegnaFuochi();
+    if (this.passa) this.disegnaPassa();
   };
 
   Zoo.prototype.ripple = function (x, y, r, life, color) {
@@ -5847,6 +6057,7 @@ h1 {
     var ss = this.sceneSp;
     if (ss && this.sceneA > 0 && ss.tick) ss.tick(this, dt, t, this.sceneData(ss));
     this.neveFeste(dt);
+    this.passoFeste(dt);
   };
 
   // stato della scenografia di una specie, rifatto se cambia la griglia
@@ -5984,6 +6195,7 @@ h1 {
       this.put(Math.floor(f.x), Math.floor(f.y), 0.6, 1, fa);
     }
     if (scn && scn.over) scn.over(this, this.t, this.sceneA, sd);
+    this.disegnaFeste();
     this.disegnaNeve();
 
     // Sul canvas si ridisegnano solo le celle cambiate dal fotogramma prima
@@ -6128,10 +6340,13 @@ h1 {
     C.cy = (b.y0 + b.y1) / 2;
   };
 
-  // la riga sotto l'ora: la sveglia che suona, se no la data (o la città), se c'è
+  // la riga sotto l'ora: la sveglia che suona, se no la data (o la città), se c'è, con gli auguri
   Zoo.prototype.rigaSotto = function () {
     if (this.svegliaFino) return this.svegliaStr;
-    return this.clock && this.clock.data ? this.dateStr : '';
+    if (!this.clock || !this.clock.data) return '';
+    // l'ultimo minuto dell'anno il conto alla rovescia, a Natale e Capodanno gli auguri (feste.js)
+    if (!this.festaTesto || !this.clockOpz.data) return this.dateStr;
+    return this.festaSolo ? this.festaTesto : this.dateStr + ' · ' + this.festaTesto;
   };
 
   // La sveglia (dal programma): per `secondi` le cifre lampeggiano, dall'orologio partono onde
@@ -6166,7 +6381,7 @@ h1 {
 
   // legge l'ora (nel fuso dello schermo, se ne ha uno); true se il minuto è cambiato
   Zoo.prototype.readClock = function () {
-    var d = new Date(), o = this.clockOpz, z = o.fuso ? formatoFuso(o.fuso) : null, giorno = d, hh = d.getHours(), mm = d.getMinutes();
+    var d = this.adesso(), o = this.clockOpz, z = o.fuso ? formatoFuso(o.fuso) : null, giorno = d, hh = d.getHours(), mm = d.getMinutes();
     if (z) {
       var p = {};
       z.formatToParts(d).forEach(function (x) { p[x.type] = x.value; });
@@ -7299,7 +7514,6 @@ h1 {
     if (m) aspetto[k] = k === 'data' ? !/^(0|no|off|false)$/i.test(m[1]) : k === 'fuso' || k === 'citta' ? decodeURIComponent(m[1]) : decodeURIComponent(m[1]).toLowerCase();
   });
   zoo.setClockStyle(aspetto);
-  // la neve delle feste: index.html?neve=0 la spegne, ?neve=sempre la fa cadere anche fuori stagione
   // Giorno e notte a un'altra ora: index.html?ora=06:30, oppure ?ora=veloce (un giorno ogni 2 minuti)
   var qora = /[?&]ora=([0-9:]+|veloce)/.exec(location.search);
   if (qora) zoo.oraFinta = qora[1];
@@ -7311,6 +7525,10 @@ h1 {
   if (qamb) zoo.ambiente = qamb[1];
   // la sveglia che suona, per le prove: index.html?sveglia=1
   if (/[?&]sveglia=1/.test(location.search)) setTimeout(function () { zoo.sveglia('07:30', 'riunione', 60); }, 1000);
+  // un altro giorno, per provare le feste: index.html?data=2026-12-24T20:00
+  var qdata = /[?&]data=(\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d)?)/.exec(location.search);
+  if (qdata && !isNaN(new Date(qdata[1]))) { zoo.scarto = new Date(qdata[1]) - Date.now(); zoo.clockStr = ''; zoo.neveOra = 0; }
+  // la neve e le feste: index.html?neve=0 le spegne, ?neve=sempre fa nevicare anche fuori stagione
   var qn = /[?&]neve=([^&#]*)/.exec(location.search);
   if (qn) zoo.neveOpz = /^sempre$/i.test(qn[1]) ? 'sempre' : !/^(0|no|off|false)$/i.test(qn[1]);
   window.livelyPropertyListener = function (name, val) {

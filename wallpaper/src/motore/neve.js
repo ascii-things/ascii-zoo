@@ -1,10 +1,10 @@
   /* Neve delle feste: dal 1° dicembre al 6 gennaio un po' di neve cade su tutti gli sfondi,
      davanti a tutto ma dietro le parti più luminose degli animali (put la scarta dove c'è già
      qualcosa di più acceso). Non sugli sfondi dove non ha senso: sott'acqua, sotto la pioggia,
-     nel paesaggio Inverno e nella scena di esempio neve.js, che hanno la loro. Si spegne dal menu ("Neve durante le feste"). */
+     nel paesaggio Inverno e nella scena di esempio neve.js, che hanno la loro. Si spegne dalla finestra
+     Impostazioni… ("Neve e feste"), con il resto delle feste (feste.js). */
   var SENZA_NEVE = { meduse: 1, pioggia: 1, inverno: 1, neve: 1 };
-  function festeOggi() {
-    var d = new Date();
+  function festeOggi(d) {
     return d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() <= 6);
   }
   Zoo.prototype.neveVuole = function () {
@@ -13,7 +13,7 @@
     if (this.neveOpz === 'sempre') return true;
     // la data si guarda una volta al minuto
     var t = Date.now();
-    if (!(t < this.neveOra)) { this.neveOra = t + 60000; this.neveOggi = festeOggi(); }
+    if (!(t < this.neveOra)) { this.neveOra = t + 60000; this.neveOggi = festeOggi(this.adesso()); }
     return this.neveOggi;
   };
   Zoo.prototype.neveFiocco = function (y) {

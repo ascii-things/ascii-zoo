@@ -22,7 +22,6 @@
     if (m) aspetto[k] = k === 'data' ? !/^(0|no|off|false)$/i.test(m[1]) : k === 'fuso' || k === 'citta' ? decodeURIComponent(m[1]) : decodeURIComponent(m[1]).toLowerCase();
   });
   zoo.setClockStyle(aspetto);
-  // la neve delle feste: index.html?neve=0 la spegne, ?neve=sempre la fa cadere anche fuori stagione
   // Giorno e notte a un'altra ora: index.html?ora=06:30, oppure ?ora=veloce (un giorno ogni 2 minuti)
   var qora = /[?&]ora=([0-9:]+|veloce)/.exec(location.search);
   if (qora) zoo.oraFinta = qora[1];
@@ -34,6 +33,10 @@
   if (qamb) zoo.ambiente = qamb[1];
   // la sveglia che suona, per le prove: index.html?sveglia=1
   if (/[?&]sveglia=1/.test(location.search)) setTimeout(function () { zoo.sveglia('07:30', 'riunione', 60); }, 1000);
+  // un altro giorno, per provare le feste: index.html?data=2026-12-24T20:00
+  var qdata = /[?&]data=(\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d)?)/.exec(location.search);
+  if (qdata && !isNaN(new Date(qdata[1]))) { zoo.scarto = new Date(qdata[1]) - Date.now(); zoo.clockStr = ''; zoo.neveOra = 0; }
+  // la neve e le feste: index.html?neve=0 le spegne, ?neve=sempre fa nevicare anche fuori stagione
   var qn = /[?&]neve=([^&#]*)/.exec(location.search);
   if (qn) zoo.neveOpz = /^sempre$/i.test(qn[1]) ? 'sempre' : !/^(0|no|off|false)$/i.test(qn[1]);
   window.livelyPropertyListener = function (name, val) {
